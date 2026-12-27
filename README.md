@@ -8,6 +8,8 @@ The planned expansion adds **Johto as postgame content** alongside the existing 
 
 The original starter and fossil choices will remain meaningful, with later opportunities to obtain the alternatives. The roadmap also covers gift Pokémon, a trade evolution service, an in-game clock with day and night lighting, stronger Johto encounters, and Vs. Seeker rematches on routes and inside the S.S. Anne.
 
+The planned Mt. Moon event adds a postgame Jirachi encounter, warning NPCs at both entrances, and stronger wild encounters until the event ends. See the [roadmap](docs/earthbrown-roadmap.md#jirachi-at-mt-moon) for the proposed unlock and cleanup rules.
+
 ## Development status
 
 The Roaming Roar, roaming IV, roamer status-width, and Mail corruption fixes have passed review with mGBA regression coverage. Physical cartridge, retail link play, and DS Pal Park verification remain on the [compatibility to-do list](docs/bug-fix-checklist.md#mail-and-roamer-compatibility-testing).

@@ -281,7 +281,16 @@ static void Task_PCMainMenu(u8 taskId)
         case MENU_B_PRESSED:
         case OPTION_EXIT:
             ClearStdWindowAndFrame(0, TRUE);
+#ifdef EARTHBROWN
+            // Stock only clears the window, leaking its slot and tile buffer.
+            // Copy just the tilemap: a queued graphics copy would still be
+            // reading the tile buffer after RemoveWindow frees it.
+            ClearStdWindowAndFrame(task->tWindowId, FALSE);
+            RemoveWindow(task->tWindowId);
+            ScheduleBgCopyTilemapToVram(0);
+#else
             ClearStdWindowAndFrame(task->tWindowId, TRUE);
+#endif
             UnlockPlayerFieldControls();
             ScriptContext_Enable();
             DestroyTask(taskId);

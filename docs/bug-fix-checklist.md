@@ -51,11 +51,104 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 
   Codex verified the current build with SHA-1 `1655e4f343e3be47d5470352aa7ce5b3fdbb5d71`. All 15 recorded Mail cases passed log checks. Fresh mGBA runs of `logic` and `repair` passed. Valid Mail copied in full. Mismatched Mail and full party Mail storage preserved the held item and all existing Mail records, and cleared the incoming Mail reference. The compiled save sector layout matched FireRed 1.1.
 
+- [x] **PC window leak** — Release the storage menu window on dismissal after clearing its tilemap, without queuing DMA from the freed window buffer. Codex reviewed the follow-up and reran the full mGBA suite.
+
+  Cause: the Pokémon Storage menu (Withdraw, Deposit, Move, Move Items, See Ya!) adds its window in `CreatePCMainMenu`. The B / See Ya! branch of `Task_PCMainMenu` (`src/pokemon_storage_system_menu.c`) clears the window but never removes it, so each visit keeps one window slot and a 5,440-byte tile buffer. Entering a storage screen frees every overworld window, which releases them. The top PC menu and the player's PC already remove their windows.
+
+  First change (`EARTHBROWN` only): that branch called `RemoveWindow` after clearing the window; the review follow-up below revises it. No save, link or Pokémon data is touched.
+
+  Evidence (2026-12-26, mGBA 0.11.0): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. `python tests/pcwindow/run.py` passed. EarthBrown SHA-1 `f92b3e65424f751dd0f7299a119fc25e6eb38501`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`. Each ROM started a new game with no save file. Every menu was driven by button presses from the PC in Viridian's Pokémon Center; setup (party, warp) called game functions.
+
+  | Check | FireRed 1.1 (control) | EarthBrown |
+  | --- | --- | --- |
+  | Open, dismiss storage menu with B, log off | 5 cycles, one more window each | 40 cycles |
+  | Same with See Ya!, then Log Off | 5 cycles, one more window each | 40 cycles |
+  | `RemoveWindow` calls on the menu's slot per dismissal (breakpoint) | 0 | 1 |
+  | Extra overworld windows / heap bytes after the cycles | 10 / 54,400 | 0 / 0 |
+  | Withdraw, Deposit, Move and Move Items screens, back, then dismiss | not run | menu window restored, released once |
+  | Player's PC and back (then B, then Log Off) | not run | windows unchanged |
+  | PC reopens and takes input afterwards | not run | B and See Ya! both work |
+
+  Independent rerun on the same ROM hashes confirmed the stock leak and all 80 EarthBrown dismissal cycles. The 300-second limit ended that run during the final Player's PC checks. A shorter instrumented run completed all submenu and reopen checks.
+
+  Review follow-up. `ClearStdWindowAndFrame(windowId, TRUE)` queues a copy from the window's tile buffer, which `RemoveWindow` frees. A separate mGBA probe confirmed a pending 5,440-byte transfer from that buffer on both B and See Ya! exits. Clear the tilemap and transfer only the tilemap before freeing the window, following the Player's PC cleanup pattern. Verify the graphics transfer no longer references the dismissed window buffer and rerun the window and heap checks.
+
+  Follow-up change (2026-12-26, `EARTHBROWN` only): the branch now calls `ClearStdWindowAndFrame(tWindowId, FALSE)`, `RemoveWindow`, then `ScheduleBgCopyTilemapToVram(0)`, so no graphics copy is queued from the storage window. The window is still removed once, and stock code is unchanged.
+
+  Test addition: at the `RemoveWindow` breakpoint for the window ID held by the menu task, `tests/pcwindow` reads all 128 DMA3 requests and fails if a pending one reads from the 5,440-byte tile buffer. It also requires at least one pending request, to show the queue is being read.
+
+  Evidence (mGBA 0.11.0): `rtk make earthbrown` passed, `rtk make compare_firered_rev1` reported `OK`, and `rtk python tests/pcwindow/run.py` passed with the default 600-second limit per ROM, final submenu and reopen checks included. EarthBrown SHA-1 `ff657371019fbb6290ac36a15408a427f951546d`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`. Run against the previous EarthBrown build (`f92b3e65…`), the new check failed on the first B dismissal with 5,440 bytes still to be read from the buffer.
+
+  | EarthBrown dismissals inspected | B | See Ya! | DMA bytes reading the buffer |
+  | --- | --- | --- | --- |
+  | Open and dismiss cycles | 40 | 40 | 0 |
+  | After Withdraw and Move (B), Deposit and Move Items (See Ya!) | 2 | 2 | 0 |
+  | Reopen after all checks | 1 | 1 | 0 |
+
+  All 86 dismissals released the window exactly once, with overworld windows and heap back at their starting values. Player's PC round trips (B, then Log Off) left windows and heap unchanged. The FireRed control still kept one more window per visit over 5 B and 5 See Ya! cycles.
+
+  Independent review confirmed both recorded ROM hashes and the previous build's expected regression failure. A fresh full run passed on EarthBrown and the FireRed control. All 86 EarthBrown releases had zero pending DMA bytes from the dismissed window buffer. The stock control retained 10 windows and 54,400 heap bytes after its 10 dismissals.
+
+  Remaining verification
+
+  - [x] Dismiss after the "party full" and "only one Pokémon" messages. A separate mGBA run verified both B and See Ya! after each message, with no pending DMA reads from the window buffer and no change in window or heap usage.
+  - [ ] Check the allocation-failure return when entering a storage screen.
+  - [ ] Smoke-test the Hall of Fame and Prof. Oak's PC entries.
+  - [ ] Test repeated dismissal on physical hardware.
+
+- [x] **Party reorder buffer leak** — Free both animation buffers after each completed party swap.
+
+  Cause: `SwitchSelectedMons` (`src/party_menu.c`) allocates `sSlot1TilemapBuffer` and `sSlot2TilemapBuffer` for the slide animation. `Task_SlideSelectedSlotsOnscreen` ends the animation with both `Free` calls commented out, and the next swap overwrites the pointers. Each swap strands 248 bytes (slot 1 with another) or 216 bytes (two of slots 2–6) in two blocks. Returning to the field resets the whole heap (`MoveSaveBlocks_ResetHeap`), so the leak builds up only while the party menu session lasts and cannot be seen after closing it.
+
+  Change (`EARTHBROWN` only): free both buffers once the slide has finished, before `FinishTwoMonAction`. The buffers are read only by CPU copies (`CopyRectToBgTilemapBufferRect` into BG0's tilemap buffer). The VRAM copy queued in that frame reads BG0's buffer, not these. Cancelling a swap returns before anything is allocated. No save, link or Pokémon data code changes.
+
+  Evidence (2026-12-26, mGBA 0.11.0): `rtk make earthbrown` passed, `rtk make compare_firered_rev1` reported `OK`, and `rtk python tests/partyswap/run.py` passed. EarthBrown SHA-1 `6e037d846c845fc5812b5177ca6f00057b8dc24a`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`; previous EarthBrown `ff657371019fbb6290ac36a15408a427f951546d`. Each ROM started a new game with no save file and three different Pokémon. The start and party menus were driven by button presses; setup called game functions. Thirty swaps ran across all slot pairs with the menu open, then one more after reopening.
+
+  | Check | FireRed 1.1 (control) | Previous EarthBrown | Fixed EarthBrown |
+  | --- | --- | --- | --- |
+  | Party menu heap, before → after 30 swaps | 27,032 → 34,152 | 27,032 → 34,152 | 27,032 → 27,032 |
+  | Live blocks, before → after | 15 → 75 | 15 → 75 | 15 → 15 |
+  | Slide buffers released over 31 swaps | 0 | 0 | 62 |
+  | Field heap before, after close, after second close | 11,520 each | 11,520 each | 11,520 each |
+  | Harness verdict | Pass (leak expected) | Fail (every swap) | Pass |
+
+  The full 100-byte record in each slot matched the expected order after every swap. Six cancels (B, A on the same Pokémon, A on CANCEL, each three swaps in and after all 30) changed neither order nor heap. The order survived closing and reopening the menu. A breakpoint on `RequestDma3Copy` saw 1,767 requests during the slides, none reading either buffer, and no pending request read a buffer when it was freed.
+
+  Independent review reproduced the 7,120-byte leak on the archived pre-fix EarthBrown ROM and in stock FireRed 1.1. The same harness passed on the rebuilt EarthBrown ROM with no heap or block growth, 62 releases, and no DMA source overlap. The FireRed 1.1 comparison reported `OK`. A separate six-swap run with an Egg in the party also passed, including swaps that moved the Egg and one more swap after reopening.
+
+  Still to verify: saving and reloading the new order, physical hardware, link play, and Pal Park. The Mail, roamer, and PC window suites were outside this focused run.
+
+- [x] **Evolution move-learning blackout** — Keep the move-learning prompt visible after evolution when A and B are newly pressed on the same frame.
+
+  Trigger: a Pokémon with four moves evolves and tries to learn another. At "Delete a move to make room for …?", with YES highlighted, newly press A and B on the same frame. B one frame before A, or one frame after it, behaves normally.
+
+  Cause: `MVSTATE_HANDLE_YES_NO` in `Task_EvolutionScene` (`src/evolution_scene.c`) tests A and B with two separate `if`s. A selects the move selection screen and starts a fade to black. B, in the same frame, replaces the next state with "Stop learning?", which never fades back in. That prompt runs and takes input behind the black screen. The blind inputs still work: YES returns to the Bag, and NO then YES reaches the move selection screen, which redraws. FireRed 1.1 does the same. The battle prompt already uses `else if`, and trade evolution reads one menu result, so neither was changed (source inspection only).
+
+  Change (`EARTHBROWN` only): A is ignored when B is newly pressed in the same frame. B already decided which prompt came next, so only A's fade is removed. A alone, B alone and the "Stop learning?" prompt behave as before. No save, link or Pokémon data code changes.
+
+  Evidence (2026-12-26, mGBA 0.11.0, `tests/evolearn/run.py`): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. EarthBrown SHA-1 `41aa5546896ebcf783780ad2543bc30746b53a51`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`; pre-fix EarthBrown `6e037d846c845fc5812b5177ca6f00057b8dc24a`. Each case started a new game with no save file. A level 9 Metapod with four moves was raised with a Rare Candy from the Bag; setup called game functions, then buttons only.
+
+  ```powershell
+  rtk proxy python tests/evolearn/run.py --roms pokefirered_rev1 build/evolearn-test/prefix/pokeearthbrown pokeearthbrown
+  ```
+
+  | Case | FireRed 1.1 (control) | Pre-fix EarthBrown | Fixed EarthBrown |
+  | --- | --- | --- | --- |
+  | A+B, NO, then replace Tackle (`ab-replace`) | Black, as expected | Fail: 0% of screen lit | Pass |
+  | A+B, then give up the move (`ab-decline`) | Black, as expected | Fail: 0% of screen lit | Pass |
+  | A+B on "Stop learning?" still means NO (`ab-on-stop`) | Pass | Pass | Pass |
+  | B one frame before A; A one frame before B | Pass | Pass | Pass |
+  | Normal A replacement; normal B decline | Pass | Pass | Pass |
+  | Hold B to cancel evolution | Pass | Pass | Pass |
+
+  The prompt takes input 123 frames after A+B (limit 300). Every screenshot is decoded: each prompt needs a lit message box and Yes/No box, and DOWN/UP must move the cursor in memory and on screen. In the black cases the screen was still black more than 600 frames later while the cursor moved in memory. Every case checks species and moves, then returns to the Bag and field and confirms input works there; unchanged moves also keep their PP. Screenshots are under `build/evolearn-test/`, which the next run overwrites.
+
+  Independent review confirmed that B's branch still selects the same next prompt and A can no longer schedule the conflicting fade. The fixed ROM passed all eight mGBA cases, and the FireRed 1.1 comparison reported `OK`. A separate mGBA probe with L=A enabled reproduced the pre-fix blackout with L+B and confirmed that replacement and decline both work on the fixed ROM. L alone still opens move selection.
+
+  The pre-fix `.gba` and `.elf` are in `build/evolearn-test/prefix/`. Saving after evolution, physical hardware, link play and Pal Park remain untested. The other suites were outside this focused run.
+
 ## Pending fixes
 
-- [ ] **PC window leak** — Release the PC menu window on dismissal. Repeat opening and closing it and check resource usage.
-- [ ] **Party reorder buffer leak** — Free animation buffers after party swaps. Repeat swaps and check heap usage.
-- [ ] **Evolution move-learning blackout** — Keep the move-learning prompt visible after evolution. Reproduce the conflicting input sequence.
 - [ ] **Delayed Ability status cure** — Apply status-curing Abilities on entry, including lead and faint replacement. Check switching and Trace.
 - [ ] **Multi-strike contact status** — Apply contact Ability effects to the intended battler. Check the final hit of multi-hit moves.
 - [ ] **Disobedience side effects** — Clear the move's pending side effect when the Pokémon disobeys.
