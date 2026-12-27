@@ -6,7 +6,13 @@ The name **EarthBrown** comes from combining the colors red and green, reflectin
 
 The planned expansion adds **Johto as postgame content** alongside the existing Sevii Islands. After completing the Pokémon League and the Sevii Islands’ Celio quest, players will be able to board the **S.S. Anne** in Vermilion City for passage to Johto. The **Seagallop Ferries** will continue serving the Sevii Islands and their ticketed destinations. The plan includes return travel, regional challenges, and quests for Raikou, Entei, and Suicune.
 
-The original starter and fossil choices will remain meaningful, with later opportunities to obtain the alternatives. The roadmap also covers gift Pokémon, trade evolutions, and access to legendary event islands.
+The original starter and fossil choices will remain meaningful, with later opportunities to obtain the alternatives. The roadmap also covers gift Pokémon, a trade evolution service, an in-game clock with day and night lighting, stronger Johto encounters, and Vs. Seeker rematches on routes and inside the S.S. Anne.
+
+## Development status
+
+The Roaming Roar, roaming IV, roamer status-width, and Mail corruption fixes have passed review with mGBA regression coverage. Physical cartridge, retail link play, and DS Pal Park verification remain on the [compatibility to-do list](docs/bug-fix-checklist.md#mail-and-roamer-compatibility-testing).
+
+Build the current EarthBrown target with `make earthbrown` after completing [INSTALL.md](INSTALL.md). The output is `pokeearthbrown.gba`. Run `python tests/mail/run.py` and `python tests/roamer/run.py` for the emulator regressions using the harness prerequisites.
 
 ## Legendary event tickets
 
@@ -14,12 +20,12 @@ The Switch rereleases award the Mystic Ticket and Aurora Ticket after entering t
 
 | Ticket | Destination | Pokémon |
 | --- | --- | --- |
-| Mystic Ticket | Navel Rock | Ho-Oh and Lugia |
+| Mystic Ticket | Navel Rock | Ho-Oh and Lugia until their Johto encounters are ready |
 | Aurora Ticket | Birth Island | Deoxys |
 
-The proposed award will check each ticket independently, handle a full Bag, and allow a missed award to be claimed later. Faraway Island and Mew would require a separate event design. The Old Sea Map was an Emerald event item.
+The proposed award will check each ticket independently, handle a full Bag, and allow a missed award to be claimed later. Once Bell Tower and Whirl Islands are implemented and tested, Ho-Oh and Lugia will move to those locations. Birth Island remains planned for Deoxys. The S.S. Aqua will offer a Faraway Island expedition for Mew after the Old Sea Map clue quest and proposed 150-species caught requirement.
 
-See the [EarthBrown roadmap](docs/earthbrown-roadmap.md) for milestones and planned verification. Johto travel and the EarthBrown-specific changes are still planned.
+See the [EarthBrown roadmap](docs/earthbrown-roadmap.md) for milestones and planned verification. Johto travel and the additional event quests are planned.
 
 ## Cartridge and multiplayer compatibility
 
