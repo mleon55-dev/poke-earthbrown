@@ -21,7 +21,9 @@ Track individual fixes and verification in the [bug-fix checklist](bug-fix-check
 | Release blocker | Release the PC menu window on dismissal and free the party reorder animation buffers. | Repeated PC openings and party swaps on a single session leave the window count and heap usage stable. |
 | Playability | Fix the evolution move-learning blackout. Investigate Icefall Cave's cracked-ice interruptions and the Four Island Day Care fence trap, then patch the cases reproduced on the baseline. | The move prompt remains visible after conflicting input. Icefall and the Day Care remain navigable after encounters, egg events, revisits, and reloads. |
 | Battle correctness | Fix late Ability cures, multistrike status leakage, disobedience retaining a move's side effect, lingering Lightning Rod, and stale Special Defense after a double-battle level-up. | Test lead, switch, faint replacement, and Trace paths. Verify that the correct battler receives secondary effects and that an empty slot cannot redirect attacks. |
-| Follow-up | Correct fishing-area lookup bounds and the confirmed Foresight, Facade, and weather AI checks. Give Nugget Bridge a one-time reward flag independent of the battle result. | Pokédex areas match encounter data. Trainer decisions use the intended battler and weather. A loss still allows a Rocket rematch. |
+| Follow-up | Correct fishing-area lookup bounds and the confirmed Foresight, Facade, and weather AI checks. | Pokédex areas match encounter data. Trainer decisions use the intended battler and weather. |
+
+**Preserved behavior:** Keep the original Nugget Bridge repeatable Nugget exploit. Losing to the Rocket and returning should allow another Nugget; include a regression when editing the bridge script.
 
 Roamer status (2026-12-26): the Roaming Roar and IV loading fixes pass the mGBA harness in `tests/roamer` against stock FireRed 1.1. The status-width fix is still open. Hardware checks are pending.
 

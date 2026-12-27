@@ -67,7 +67,10 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 - [ ] **Foresight AI** — Verify the AI checks the intended battler's state.
 - [ ] **Facade AI** — Verify move scoring uses the correct status.
 - [ ] **Weather AI** — Verify scoring uses the current weather and intended battler.
-- [ ] **Nugget Bridge reward** — Ensure the one-time reward flag remains correct after a loss and rematch.
+
+## Preserved glitches
+
+- **Nugget Bridge** — Keep the original repeatable Nugget exploit after losing to the Rocket and returning. Exclude the one-time reward fix from EarthBrown.
 
 ## Verification for each fix
 
