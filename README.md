@@ -1,4 +1,31 @@
-# Pokémon FireRed and LeafGreen
+# Pokémon EarthBrown
+
+Pokémon EarthBrown is my personal GBA project built on the FireRed and LeafGreen decompilation. The goal is to fix bugs, add quality-of-life updates, and combine both versions’ wild encounters into one playable game.
+
+The name **EarthBrown** comes from combining the colors red and green, reflecting the project's roots in FireRed and LeafGreen.
+
+The planned expansion adds **Johto as postgame content** alongside the existing Sevii Islands. After completing the Pokémon League and the Sevii Islands’ Celio quest, players will be able to board the **S.S. Anne** in Vermilion City for passage to Johto. The **Seagallop Ferries** will continue serving the Sevii Islands and their ticketed destinations. The plan includes return travel, regional challenges, and quests for Raikou, Entei, and Suicune.
+
+The original starter and fossil choices will remain meaningful, with later opportunities to obtain the alternatives. The roadmap also covers gift Pokémon, trade evolutions, and access to legendary event islands.
+
+## Legendary event tickets
+
+The Switch rereleases award the Mystic Ticket and Aurora Ticket after entering the Hall of Fame under their ticket-award conditions. The GBA base already contains the items, island maps, and ferry routes. EarthBrown plans to enable reliable access in its GBA build without external event distributions.
+
+| Ticket | Destination | Pokémon |
+| --- | --- | --- |
+| Mystic Ticket | Navel Rock | Ho-Oh and Lugia |
+| Aurora Ticket | Birth Island | Deoxys |
+
+The proposed award will check each ticket independently, handle a full Bag, and allow a missed award to be claimed later. Faraway Island and Mew would require a separate event design. The Old Sea Map was an Emerald event item.
+
+See the [EarthBrown roadmap](docs/earthbrown-roadmap.md) for milestones and planned verification. Johto travel and the EarthBrown-specific changes are still planned.
+
+## Cartridge and multiplayer compatibility
+
+EarthBrown targets a standard GBA cartridge with up to **32 MiB of ROM** and a separate **128 KiB Flash save**. Compatibility with retail Generation III games for trades, battles, and their existing shared multiplayer activities is a release requirement. So is one-way migration into retail Diamond, Pearl, Platinum, HeartGold, and SoulSilver through Pal Park. The save format, link protocol, and physical cartridge requirements apply throughout development. [Compatibility requirements and test matrix](docs/earthbrown-compatibility.md)
+
+## Upstream FireRed and LeafGreen build information
 
 This is a decompilation of English Pokémon FireRed and LeafGreen.
 
