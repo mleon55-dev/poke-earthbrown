@@ -7,6 +7,7 @@
 #include "money.h"
 #include "pokemon_icon.h"
 #include "mail.h"
+#include "mail_data.h"
 #include "event_data.h"
 #include "strings.h"
 #include "pokemon_special_anim.h"
@@ -9363,13 +9364,29 @@ static void Cmd_setweatherballtype(void)
     gBattlescriptCurrInstr++;
 }
 
+#ifdef EARTHBROWN
+// Knock Off empties a battler's item only for the battle: the party Pokemon still
+// holds its Mail, and Recycle would write over it and strand the Mail record.
+// Link battles keep retail results, and the party is restored after them.
+static bool8 WouldRecycleOverMail(u8 battler)
+{
+    return !(gBattleTypeFlags & BATTLE_TYPE_LINK)
+        && GetBattlerSide(battler) == B_SIDE_PLAYER
+        && ItemIsMail(GetMonData(&gPlayerParty[gBattlerPartyIndexes[battler]], MON_DATA_HELD_ITEM));
+}
+#endif
+
 static void Cmd_tryrecycleitem(void)
 {
     u16 *usedHeldItem;
 
     gActiveBattler = gBattlerAttacker;
     usedHeldItem = &gBattleStruct->usedHeldItems[gActiveBattler];
-    if (*usedHeldItem != ITEM_NONE && gBattleMons[gActiveBattler].item == ITEM_NONE)
+    if (*usedHeldItem != ITEM_NONE && gBattleMons[gActiveBattler].item == ITEM_NONE
+#ifdef EARTHBROWN
+        && !WouldRecycleOverMail(gActiveBattler)
+#endif
+        )
     {
         gLastUsedItem = *usedHeldItem;
         *usedHeldItem = ITEM_NONE;

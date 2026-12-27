@@ -9,6 +9,9 @@ local SNORLAX, MEWTWO, WOBBUFFET = 143, 150, 202
 local SPLASH, PSYCHIC, MASTER_BALL = 150, 94, 1
 local S = CFG.sym
 local PARTY_MON_SIZE = 100
+local MON_DATA_COOL, MON_DATA_BEAUTY, MON_DATA_CUTE, MON_DATA_STATUS = 22, 23, 24, 55
+-- Paralysis, then three different contest values; keep in step with run.py.
+local SEED_STATUS, SEED_COOL, SEED_BEAUTY, SEED_CUTE = 0x40, 0x11, 0x22, 0x33
 local MON_DATA_HP_IV = 39 -- HP, Atk, Def, Speed, SpAtk, SpDef are consecutive
 -- HP 13, Atk 26, Def 19, Speed 7, SpAtk 23, SpDef 30
 local SEED_IVS = 13 | (26 << 5) | (19 << 10) | (7 << 15) | (23 << 20) | (30 << 25)
@@ -67,6 +70,9 @@ local function logRoamer(prefix)
     log(prefix .. "_hp", emu:read16(r + 10))
     log(prefix .. "_level", emu:read8(r + 12))
     log(prefix .. "_status", emu:read8(r + 13))
+    log(prefix .. "_cool", emu:read8(r + 14))
+    log(prefix .. "_beauty", emu:read8(r + 15))
+    log(prefix .. "_cute", emu:read8(r + 16))
     log(prefix .. "_active", emu:read8(r + 19))
 end
 
@@ -77,6 +83,13 @@ local function logIvs(prefix, mon)
         ivs[#ivs + 1] = call("GetMonData3", mon, MON_DATA_HP_IV + stat, 0)
     end
     log(prefix, table.concat(ivs, ","))
+end
+
+-- Read the status word and contest values through their own fields.
+local function logCondition(prefix, mon)
+    local function get(field) return call("GetMonData3", mon, field, 0) & 0xFFFFFFFF end
+    log(prefix .. "_status", get(MON_DATA_STATUS))
+    log(prefix .. "_contest", table.concat({get(MON_DATA_COOL), get(MON_DATA_BEAUTY), get(MON_DATA_CUTE)}, ","))
 end
 
 -- Stand on the roamer's map and roll until the game builds the encounter
@@ -102,7 +115,7 @@ local function toOverworld()
 end
 
 local function battleInput(scenario, state)
-    if scenario == "playerrun" then
+    if scenario == "playerrun" or scenario == "status" then
         -- B advances text. Press A only once the cursor really is on RUN, so a
         -- menu that appears mid-sequence cannot select FIGHT instead.
         press(B); press(DOWN); press(RIGHT)
@@ -171,16 +184,24 @@ local function phaseBattle()
     local species, level, move = SNORLAX, 50, SPLASH
     if scenario == "roar" then species = WOBBUFFET end -- Shadow Tag stops the roamer fleeing
     if scenario == "defeat" then species, level, move = MEWTWO, 100, PSYCHIC end
-    if scenario == "playerrun" then species, level = MEWTWO, 100 end -- fast enough to always escape
+    if scenario == "playerrun" or scenario == "status" then species, level = MEWTWO, 100 end -- fast enough to always escape
     call("ZeroPlayerPartyMons")
     call("ScriptGiveMon", species, level)
     call("SetMonMoveSlot", S.gPlayerParty, move, 0)
     call("InitRoamer")
     -- Seed the saved record, then fight the Pokemon the game rebuilds from it.
     emu:write32(emu:read32(S.gSaveBlock1Ptr) + ROAMER_OFFSET, SEED_IVS)
+    if scenario == "status" then
+        local r = emu:read32(S.gSaveBlock1Ptr) + ROAMER_OFFSET
+        for i, value in ipairs({SEED_STATUS, SEED_COOL, SEED_BEAUTY, SEED_CUTE}) do
+            emu:write8(r + 12 + i, value)
+        end
+    end
     if scenario == "capture" then call("AddBagItem", MASTER_BALL, 1) end
     logRoamer("before")
     if not meet() then error("roamer was never encountered") end
+    -- Read before any battle code can touch the new encounter.
+    if scenario == "status" then logCondition("encounter", S.gEnemyParty) end
     logIvs("encounter_ivs", S.gEnemyParty)
 
     fight(scenario)
@@ -204,6 +225,7 @@ local function phaseReload()
     local met = meet()
     log("met_again", met and 1 or 0)
     if not met then return end
+    if CFG.scenario == "status" then logCondition("reencounter", S.gEnemyParty) end
     logIvs("reencounter_ivs", S.gEnemyParty)
 
     -- After a Roar, go on to catch the re-encountered roamer. The party's

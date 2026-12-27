@@ -8,6 +8,9 @@ then reloads that save in a new mGBA process.
 
 The saved roamer's IVs are seeded, and the battle Pokemon is the one the game
 rebuilds from that record. Stock keeps only HP and 3 bits of Attack.
+
+The "status" case also seeds a status and contest values, then escapes. Stock
+reads the status as 4 bytes, so Cool, Beauty and Cute leak into it.
 """
 import argparse
 import shutil
@@ -31,6 +34,7 @@ EXPECT = {
     "flee": (6, 1, 1),
     "capture": (7, 0, 0),
     "defeat": (1, 0, 0),
+    "status": (4, 1, 1),
 }
 
 STATS = ("hp", "attack", "defense", "speed", "spattack", "spdefense")
@@ -49,6 +53,30 @@ def parse_ivs(text):
 
 def check_ivs(label, got, wanted):
     return [f"{label} {stat} IV {g}, wanted {w}" for stat, g, w in zip(STATS, got, wanted) if g != w]
+
+
+SEED_STATUS = 0x40  # paralysis; keep these in step with roamer_test.lua
+SEED_CONTEST = (0x11, 0x22, 0x33)  # Cool, Beauty, Cute
+STOCK_STATUS_WORD = SEED_STATUS | SEED_CONTEST[0] << 8 | SEED_CONTEST[1] << 16 | SEED_CONTEST[2] << 24
+
+
+def status_checks(kind, battle, reload):
+    """Status word and contest values of each rebuilt encounter, and the saved record."""
+    wanted = SEED_STATUS if kind == "earthbrown" else STOCK_STATUS_WORD
+    problems, detail = [], []
+    for label, source, prefix in (("battle", battle, "encounter"), ("reload", reload, "reencounter")):
+        word = int(source[f"{prefix}_status"])
+        contest = parse_ivs(source[f"{prefix}_contest"])
+        detail.append(f"{label}_status=0x{word:08X} {label}_contest={'/'.join(map(str, contest))}")
+        if word != wanted:
+            problems.append(f"{label} status word 0x{word:08X}, wanted 0x{wanted:08X}")
+        if contest != SEED_CONTEST:
+            problems.append(f"{label} contest {contest}, wanted {SEED_CONTEST}")
+    seeds = dict(zip(("status", "cool", "beauty", "cute"), (SEED_STATUS, *SEED_CONTEST)))
+    for source, prefix in ((battle, "before"), (battle, "after"), (reload, "reload")):
+        problems += [f"{prefix} saved {name} {source[f'{prefix}_{name}']}, wanted {value}"
+                     for name, value in seeds.items() if int(source[f"{prefix}_{name}"]) != value]
+    return problems, " ".join(detail)
 
 
 def autorun_entry(script):
@@ -195,6 +223,10 @@ def main():
                 problems = check(scenario, kind, first, second)
                 iv_problems, iv_detail = iv_checks(scenario, kind, battle, reload, first["before"]["ivs"])
                 problems += iv_problems
+                if scenario == "status":
+                    status_problems, status_detail = status_checks(kind, battle, reload)
+                    problems += status_problems
+                    iv_detail += " " + status_detail
                 loaded = second["roamer"]
                 detail = (f"outcome={first['outcome']} active={loaded['active']} met_again={second['met']} "
                           f"species={loaded['species']} hp={loaded['hp']} status={loaded['status']} {iv_detail}")

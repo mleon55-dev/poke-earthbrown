@@ -1051,6 +1051,38 @@ static void TryEnableNationalDexFromLinkPartner(void)
         EnableNationalPokedex();*/
 }
 
+#ifdef EARTHBROWN
+// The sent Pokemon may free a record only if it is a party record that no other
+// party Pokemon owns.
+static bool8 CanFreeSentMail(u16 mailId, u8 sentPartyIdx)
+{
+    u8 i;
+
+    if (mailId >= PARTY_SIZE)
+        return FALSE;
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (i != sentPartyIdx && MonHasMail(&gPlayerParty[i]) && GetMonData(&gPlayerParty[i], MON_DATA_MAIL) == mailId)
+            return FALSE;
+    }
+    return TRUE;
+}
+
+// The partner's index and record arrive over the link, so check both before use.
+// The record must describe the held item: attaching it overwrites that item.
+static void ReceivePartnerMail(struct Pokemon *mon, u16 mailId)
+{
+    u8 noMail = MAIL_NONE;
+
+    if (mailId < PARTY_SIZE && ItemIsMail(gLinkPartnerMail[mailId].itemId)
+     && gLinkPartnerMail[mailId].itemId == GetMonData(mon, MON_DATA_HELD_ITEM)
+     && GiveMailToMon2(mon, &gLinkPartnerMail[mailId]) != 0xFF)
+        return;
+    // No usable record: the Pokemon keeps its held item but claims no record.
+    SetMonData(mon, MON_DATA_MAIL, &noMail);
+}
+#endif
+
 static void TradeMons(u8 playerPartyIdx, u8 partnerPartyIdx)
 {
     u8 friendship;
@@ -1063,7 +1095,11 @@ static void TradeMons(u8 playerPartyIdx, u8 partnerPartyIdx)
     u16 partnerMail = GetMonData(partnerMon, MON_DATA_MAIL);
 
     // The mail attached to the sent Pokemon no longer exists in your file.
+#ifdef EARTHBROWN
+    if (CanFreeSentMail(playerMail, playerPartyIdx))
+#else
     if (playerMail != MAIL_NONE)
+#endif
         ClearMailStruct(&gSaveBlock1Ptr->mail[playerMail]);
 
     SWAP(*playerMon, *partnerMon, sTradeAnim->tempMon);
@@ -1076,7 +1112,11 @@ static void TradeMons(u8 playerPartyIdx, u8 partnerPartyIdx)
 
     // Associate your partner's mail with the Pokemon they sent over.
     if (partnerMail != MAIL_NONE)
+#ifdef EARTHBROWN
+        ReceivePartnerMail(playerMon, partnerMail);
+#else
         GiveMailToMon2(playerMon, &gLinkPartnerMail[partnerMail]);
+#endif
 
     UpdatePokedexForReceivedMon(playerPartyIdx);
     if (gReceivedRemoteLinkPlayers)

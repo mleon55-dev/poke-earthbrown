@@ -10,6 +10,9 @@
 #include "pokemon_storage_system.h"
 #include "gba/flash_internal.h"
 #include "sloopsvc.h"
+#ifdef EARTHBROWN
+#include "mail_data.h"
+#endif
 
 static u8 HandleWriteSector(u16 sectorId, const struct SaveSectorLocation *locations);
 static u8 TryWriteSector(u8 sectorNum, u8 *data);
@@ -816,6 +819,11 @@ u8 LoadGameSave(u8 saveType)
     case SAVE_NORMAL:
     default:
         result = TryLoadSaveSlot(FULL_SAVE_SLOT, gRamSaveSectorLocations);
+#ifdef EARTHBROWN
+        // Both of these mean a good save slot was copied in.
+        if (result == SAVE_STATUS_OK || result == SAVE_STATUS_ERROR)
+            RepairStrandedPartyMail();
+#endif
         LoadSerializedGame();
         gSaveFileStatus = result;
         gGameContinueCallback = NULL;

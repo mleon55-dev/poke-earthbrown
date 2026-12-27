@@ -1621,6 +1621,9 @@ static void GiveItemToMon(struct Pokemon *mon, u16 item)
 {
     u8 itemBytes[2];
 
+#ifdef EARTHBROWN
+    ClearUnbackedMailId(mon);
+#endif
     if (ItemIsMail(item) == TRUE)
     {
         if (GiveMailToMon(mon, item) == 0xFF)
@@ -1639,6 +1642,9 @@ static u8 TryTakeMonItem(struct Pokemon *mon)
         return 0;
     if (AddBagItem(item, 1) == FALSE)
         return 1;
+#ifdef EARTHBROWN
+    ClearUnbackedMailId(mon);
+#endif
     item = ITEM_NONE;
     SetMonData(mon, MON_DATA_HELD_ITEM, &item);
     return 2;
@@ -2980,7 +2986,12 @@ static void SetPartyMonFieldSelectionActions(struct Pokemon *mons, u8 slotId)
     }
     if (GetMonData(&mons[1], MON_DATA_SPECIES) != SPECIES_NONE)
         AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, CURSOR_OPTION_SWITCH);
+#ifdef EARTHBROWN
+    // Read and Take Mail need a record; otherwise offer the plain item menu.
+    if (MonHasMail(&mons[slotId]))
+#else
     if (ItemIsMail(GetMonData(&mons[slotId], MON_DATA_HELD_ITEM)))
+#endif
         AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, CURSOR_OPTION_MAIL);
     else
         AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, CURSOR_OPTION_ITEM);
@@ -3424,12 +3435,38 @@ void CB2_SelectBagItemToGive(void)
     GoToBagMenu(ITEMMENULOCATION_PARTY, OPEN_BAG_LAST, CB2_GiveHoldItem);
 }
 
+#ifdef EARTHBROWN
+static const u8 sText_NoRoomForMail[] = _("There is no room for\nmore MAIL.{PAUSE_UNTIL_PRESS}");
+
+// Without a free record, writing Mail would use index MAIL_NONE, out of bounds.
+static bool8 NoRoomForNewMail(u16 item)
+{
+    return ItemIsMail(item) && !HasFreePartyMailRecord();
+}
+
+static void Task_NoRoomForMail(u8 taskId)
+{
+    if (!gPaletteFade.active)
+    {
+        DisplayPartyMenuMessage(sText_NoRoomForMail, TRUE);
+        ScheduleBgCopyTilemapToVram(2);
+        gTasks[taskId].func = Task_ReturnToChooseMonAfterText;
+    }
+}
+#endif
+
 void CB2_GiveHoldItem(void)
 {
     if (gSpecialVar_ItemId == ITEM_NONE)
     {
         InitPartyMenu(gPartyMenu.menuType, KEEP_PARTY_LAYOUT, gPartyMenu.action, TRUE, PARTY_MSG_NONE, Task_TryCreateSelectionWindow, gPartyMenu.exitCallback);
     }
+#ifdef EARTHBROWN
+    else if (NoRoomForNewMail(gSpecialVar_ItemId))
+    {
+        InitPartyMenu(gPartyMenu.menuType, KEEP_PARTY_LAYOUT, gPartyMenu.action, TRUE, PARTY_MSG_NONE, Task_NoRoomForMail, gPartyMenu.exitCallback);
+    }
+#endif
     else
     {
         sPartyMenuItemId = GetMonData(&gPlayerParty[gPartyMenu.slotId], MON_DATA_HELD_ITEM);
@@ -5454,6 +5491,15 @@ void CB2_ChooseMonToGiveItem(void)
 
 static void TryGiveItemOrMailToSelectedMon(u8 taskId)
 {
+#ifdef EARTHBROWN
+    if (NoRoomForNewMail(gPartyMenu.bagItem))
+    {
+        DisplayPartyMenuMessage(sText_NoRoomForMail, TRUE);
+        ScheduleBgCopyTilemapToVram(2);
+        gTasks[taskId].func = Task_UpdateHeldItemSpriteAndClosePartyMenu;
+        return;
+    }
+#endif
     sPartyMenuItemId = GetMonData(&gPlayerParty[gPartyMenu.slotId], MON_DATA_HELD_ITEM);
     if (sPartyMenuItemId == ITEM_NONE)
     {
@@ -5638,12 +5684,25 @@ static void TryGiveMailToSelectedMon(u8 taskId)
     {
         DisplayPartyMenuMessage(gText_PkmnHoldingItemCantHoldMail, TRUE);
     }
+#ifdef EARTHBROWN
+    // Keep the Mailbox entry unless a party record really took it.
+    else if (GiveMailToMon2(mon, mail) == 0xFF)
+    {
+        DisplayPartyMenuMessage(sText_NoRoomForMail, TRUE);
+    }
+    else
+    {
+        ClearMailStruct(mail);
+        DisplayPartyMenuMessage(gText_MailTransferredFromMailbox, TRUE);
+    }
+#else
     else
     {
         GiveMailToMon2(mon, mail);
         ClearMailStruct(mail);
         DisplayPartyMenuMessage(gText_MailTransferredFromMailbox, TRUE);
     }
+#endif
     ScheduleBgCopyTilemapToVram(2);
     gTasks[taskId].func = Task_UpdateHeldItemSpriteAndClosePartyMenu;
 }

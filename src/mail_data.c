@@ -29,10 +29,73 @@ void ClearMailStruct(struct Mail *mail)
     mail->itemId = ITEM_NONE;
 }
 
+#ifdef EARTHBROWN
+// Party Mail always lives in the first PARTY_SIZE records (the rest are the PC
+// Mailbox), and the record must describe the Mail the Pokemon holds.
+static bool8 IsPartyMailRecord(u8 mailId, u16 heldItem)
+{
+    return mailId < PARTY_SIZE && gSaveBlock1Ptr->mail[mailId].itemId == heldItem;
+}
+
+bool8 HasFreePartyMailRecord(void)
+{
+    u8 i;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (gSaveBlock1Ptr->mail[i].itemId == ITEM_NONE)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// Call before removing or replacing a held item. A Mail item with no record of
+// its own is moved like any other item, so its stale index goes with it.
+void ClearUnbackedMailId(struct Pokemon *mon)
+{
+    u8 mailId = MAIL_NONE;
+
+    if (ItemIsMail(GetMonData(mon, MON_DATA_HELD_ITEM)) && !MonHasMail(mon))
+        SetMonData(mon, MON_DATA_MAIL, &mailId);
+}
+
+// Frees party records that no Pokemon owns, such as Mail written over by
+// Recycle after Knock Off, and drops indices that name no record of their own.
+// Call only on a freshly loaded save. It reads the saved party, which is always
+// the real one; the party in RAM is swapped out for some battles and the recap.
+void RepairStrandedPartyMail(void)
+{
+    u32 owned = 0;
+    u8 i;
+    u8 noMail = MAIL_NONE;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Pokemon *mon = &gSaveBlock1Ptr->playerParty[i];
+
+        if (GetMonData(mon, MON_DATA_SPECIES) == SPECIES_NONE)
+            continue;
+        if (MonHasMail(mon))
+            owned |= 1 << GetMonData(mon, MON_DATA_MAIL);
+        else if (GetMonData(mon, MON_DATA_MAIL) != MAIL_NONE)
+            SetMonData(mon, MON_DATA_MAIL, &noMail);
+    }
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (!(owned & (1 << i)) && gSaveBlock1Ptr->mail[i].itemId != ITEM_NONE)
+            ClearMailStruct(&gSaveBlock1Ptr->mail[i]);
+    }
+}
+#endif
+
 bool8 MonHasMail(struct Pokemon *mon)
 {
     u16 heldItem = GetMonData(mon, MON_DATA_HELD_ITEM);
+#ifdef EARTHBROWN
+    if (ItemIsMail(heldItem) && IsPartyMailRecord(GetMonData(mon, MON_DATA_MAIL), heldItem))
+#else
     if (ItemIsMail(heldItem) && GetMonData(mon, MON_DATA_MAIL) != 0xFF)
+#endif
         return TRUE;
     else
         return FALSE;
@@ -150,6 +213,10 @@ u8 TakeMailFromMon2(struct Pokemon *mon)
     newHeldItem[0] = ITEM_NONE;
     newHeldItem[1] = ITEM_NONE << 8;
     newMailId = 0xFF;
+#ifdef EARTHBROWN
+    if (!MonHasMail(mon))
+        return 0xFF;
+#endif
     for (i = PARTY_SIZE; i < MAIL_COUNT; i++)
     {
         if (gSaveBlock1Ptr->mail[i].itemId == ITEM_NONE)
