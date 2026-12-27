@@ -38,7 +38,7 @@ Merge the FireRed and LeafGreen wild data into one authored encounter set. The c
 | **Bulbasaur, Charmander, or Squirtle** | Keep Oak's opening choice and the rival's corresponding starter. Unlock the other two through separate postgame rewards available on the same save. |
 | **Helix Fossil or Dome Fossil** | Keep the Mt. Moon choice. Put the unchosen fossil in a guaranteed postgame excavation reward. Keep Aerodactyl's separate Old Amber route. |
 | **Hitmonlee or Hitmonchan** | Keep the Fighting Dojo choice. Breeding with Ditto gives Tyrogue, which can evolve into either fighter or Hitmontop. Add an in-game hint about its Attack and Defense requirements. |
-| **Eevee** | Keep the Celadon gift and use breeding for additional Eevee. Plan Espeon and Umbreon friendship evolutions around the in-game clock, with a fallback when the cartridge lacks RTC support. |
+| **Eevee** | Keep the Celadon gift and use breeding for additional Eevee. At high friendship, leveling up during the day evolves Eevee into Espeon and leveling up at night evolves it into Umbreon. Use the in-game clock and provide a playable clock fallback for cartridges without RTC support. |
 | **Chikorita, Cyndaquil, and Totodile** | Offer a choice as a Johto milestone reward. Make the remaining two available through later challenges. |
 | **Trade evolutions** | Add an in-game evolution service as a quality-of-life milestone. Retain the held-item requirements for evolutions such as Scizor and Kingdra. Audit the availability of the required items. |
 | **Roaming beasts** | Obtain all three through the Johto quest. Let the Kanto starter influence the first clue or sighting. |
