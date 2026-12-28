@@ -123,6 +123,9 @@ $(TILESETGFXDIR)/secondary/dummy_1/tiles.4bpp: %.4bpp: %.png
 $(TILESETGFXDIR)/secondary/generic_building_1/tiles.4bpp: %.4bpp: %.png
 	$(GFX) $< $@ -num_tiles 63 -Wnum_tiles
 
+$(TILESETGFXDIR)/secondary/generic_building_1/tiles_earthbrown.4bpp: %.4bpp: %.png
+	$(GFX) $< $@ -num_tiles 67 -Wnum_tiles
+
 $(TILESETGFXDIR)/secondary/hoenn_building/tiles.4bpp: %.4bpp: %.png
 	$(GFX) $< $@ -num_tiles 383 -Wnum_tiles
 

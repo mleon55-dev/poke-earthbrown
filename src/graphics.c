@@ -1298,7 +1298,12 @@ const u16 gTilesetPalettes_GenericBuilding1[][16] =
     INCBIN_U16("data/tilesets/secondary/generic_building_1/palettes/15.gbapal"),
 };
 
+#ifdef EARTHBROWN
+// Adds the bedroom wall clock.
+const u32 gTilesetTiles_GenericBuilding1[] = INCBIN_U32("data/tilesets/secondary/generic_building_1/tiles_earthbrown.4bpp.lz");
+#else
 const u32 gTilesetTiles_GenericBuilding1[] = INCBIN_U32("data/tilesets/secondary/generic_building_1/tiles.4bpp.lz");
+#endif
 
 const u16 gTilesetPalettes_DepartmentStore[][16] =
 {

@@ -4,6 +4,8 @@ EarthBrown is a personal FireRed-based GBA project. Its planned Johto expansion 
 
 Read [the compatibility requirements](docs/earthbrown-compatibility.md) and [the roadmap](docs/earthbrown-roadmap.md) before changing save data, cartridge identity, Pokémon data, link activities, battle rules, or persistent progression. Apply the relevant checks to other changes as well.
 
+For multiplayer or migration changes, also review the [link protocol and Pal Park engineering notes](docs/earthbrown-compatibility.md#link-protocol-and-pal-park-engineering-notes) and the hardware test matrix.
+
 ## Cartridge and save constraints
 
 - Keep the ROM within the GBA's 32 MiB address window and the target board's capacity. Measure linked content and the final image when building. The roadmap's 28 MiB content target is a planning budget.

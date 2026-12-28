@@ -73,6 +73,9 @@
 // gTileset_GenericBuilding1
 #define METATILE_GenericBuilding1_PlayersPCOff  0x28F
 #define METATILE_GenericBuilding1_PlayersPCOn   0x28A
+// EarthBrown tileset only
+#define METATILE_GenericBuilding1_WallClockTop    0x298
+#define METATILE_GenericBuilding1_WallClockBottom 0x299
 
 // gTileset_LavenderTown
 #define METATILE_LavenderTown_Door  0x2A2

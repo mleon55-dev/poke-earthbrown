@@ -621,6 +621,9 @@ void LinkRfu_Shutdown(void)
         return;
 
     rfu_LMAN_powerDownRFU();
+#ifdef EARTHBROWN
+    EndWirelessLinkSession();
+#endif
 #if REVISION >= 0xA
     svc_44();
 #endif
@@ -999,6 +1002,12 @@ static bool32 RfuMain1_Child(void)
         }
         lman.state = lman.next_state = 0;
         gRfu.disconnectMode = RFU_DISCONNECT_NONE;
+#ifdef EARTHBROWN
+        // A child that leaves does not shut the adapter down. In the Union
+        // Room the session goes on.
+        if (!InUnionRoom())
+            EndWirelessLinkSession();
+#endif
     }
     if (gRfu.childSendCount)
     {
@@ -1431,6 +1440,9 @@ static void RfuShutdownAfterDisconnect(void)
 {
     rfu_clearAllSlot();
     rfu_LMAN_powerDownRFU();
+#ifdef EARTHBROWN
+    EndWirelessLinkSession();
+#endif
     gReceivedRemoteLinkPlayers = FALSE;
     gRfu.isShuttingDown = TRUE;
     gRfu.callback = NULL;

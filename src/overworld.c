@@ -33,6 +33,7 @@
 #include "overworld.h"
 #include "play_time.h"
 #include "post_battle_event_funcs.h"
+#include "earthbrown_clock.h"
 #include "quest_log.h"
 #include "quest_log_objects.h"
 #include "random.h"
@@ -397,6 +398,7 @@ static void Overworld_ResetStateOnContinue(void)
     FreePlayerFromFourIslandDayCare();
     // For a save that cleared the League before the tickets were awarded.
     TryGiveHallOfFameTickets();
+    EarthBrownClock_OnContinue();
 #endif
 }
 

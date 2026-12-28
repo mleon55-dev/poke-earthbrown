@@ -12,6 +12,7 @@
 #include "event_data.h"
 #include "mail_data.h"
 #include "play_time.h"
+#include "earthbrown_clock.h"
 #include "money.h"
 #include "battle_records.h"
 #include "pokemon_size_record.h"
@@ -149,6 +150,9 @@ void NewGameInitData(void)
     RunScriptImmediately(EventScript_ResetAllMapFlags);
     StringCopy(gSaveBlock1Ptr->rivalName, rivalName);
     ResetTrainerTowerResults();
+#ifdef EARTHBROWN
+    EarthBrownClock_OnNewGame();
+#endif
 }
 
 static void ResetMiniGamesResults(void)

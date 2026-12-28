@@ -190,6 +190,16 @@ struct Time
     /*0x04*/ s8 seconds;
 };
 
+// EarthBrown's in-game clock. See src/earthbrown_clock.c.
+struct EarthBrownClock
+{
+    /*0x0*/ u16 signature;  // present once the player has set the clock
+    /*0x2*/ u16 flags;
+    /*0x4*/ u32 localSeconds;   // the in-game time, counted from day 0 at 00:00
+    /*0x8*/ u32 rtcOffset;      // localSeconds - RTC seconds, modulo 2^32
+    /*0xC*/ u32 rtcLastSeconds; // the latest good RTC reading
+};
+
 struct Pokedex
 {
     /*0x00*/ u8 order;
@@ -343,8 +353,14 @@ struct SaveBlock2
               u16 regionMapZoom:1; // whether the map is zoomed in
     /*0x018*/ struct Pokedex pokedex;
     /*0x090*/ u8 filler_90[0x8];
+#ifdef EARTHBROWN
+    // Retail FireRed reserves these 16 bytes for Ruby/Sapphire/Emerald's
+    // localTimeOffset and lastBerryTreeUpdate and never uses them.
+    /*0x098*/ struct EarthBrownClock earthBrownClock;
+#else
     /*0x098*/ struct Time localTimeOffset;
     /*0x0A0*/ struct Time lastBerryTreeUpdate;
+#endif
     /*0x0A8*/ u32 gcnLinkFlags; // Read by Pokemon Colosseum/XD
     /*0x0AC*/ bool8 unkFlag1; // Set TRUE, never read
     /*0x0AD*/ bool8 unkFlag2; // Set FALSE, never read

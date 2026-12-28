@@ -115,6 +115,9 @@ EWRAM_DATA u32 gBerryBlenderKeySendAttempts = 0;
 EWRAM_DATA u16 gBlockRecvBuffer[MAX_RFU_PLAYERS][BLOCK_BUFFER_SIZE / 2] = {};
 EWRAM_DATA u8 gBlockSendBuffer[BLOCK_BUFFER_SIZE] = {};
 static EWRAM_DATA bool8 sLinkOpen = FALSE;
+#ifdef EARTHBROWN
+static EWRAM_DATA bool8 sWirelessLinkOpen = FALSE; // sLinkOpen is for the cable
+#endif
 EWRAM_DATA u16 gLinkType = 0;
 static EWRAM_DATA u16 sTimeOutCounter = 0;
 EWRAM_DATA struct LinkPlayer gLocalLinkPlayer = {};
@@ -406,6 +409,9 @@ void OpenLink(void)
     else
     {
         InitRFUAPI();
+#ifdef EARTHBROWN
+        sWirelessLinkOpen = TRUE;
+#endif
     }
     gReceivedRemoteLinkPlayers = FALSE;
     for (i = 0; i < MAX_LINK_PLAYERS; i++)
@@ -423,7 +429,22 @@ void CloseLink(void)
         LinkRfu_Shutdown();
     sLinkOpen = FALSE;
     DisableSerial();
+#ifdef EARTHBROWN
+    EndWirelessLinkSession();
+#endif
 }
+
+#ifdef EARTHBROWN
+bool32 IsLinkSessionOpen(void)
+{
+    return sLinkOpen || sWirelessLinkOpen;
+}
+
+void EndWirelessLinkSession(void)
+{
+    sWirelessLinkOpen = FALSE;
+}
+#endif
 
 static void TestBlockTransfer(u8 unused0, u8 unused1, u8 unused2)
 {

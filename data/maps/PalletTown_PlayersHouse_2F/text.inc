@@ -8,3 +8,9 @@ PalletTown_PlayersHouse_2F_Text_PressLRForHelp::
     .string "If you're confused, ask for HELP!\n"
     .string "Press the L or R Button!$"
 
+.ifdef EARTHBROWN
+PalletTown_PlayersHouse_2F_Text_ClockNotSet::
+    .string "It's a wall clock.\n"
+    .string "Its hands haven't been set.\p"
+    .string "Set the time now?$"
+.endif

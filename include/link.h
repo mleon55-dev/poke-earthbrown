@@ -229,6 +229,13 @@ struct BlockRequest
 extern const struct BlockRequest sBlockRequestLookupTable[5];
 
 extern struct Link gLink;
+
+#ifdef EARTHBROWN
+// TRUE from the opening of a cable or wireless link until it is closed.
+bool32 IsLinkSessionOpen(void);
+void EndWirelessLinkSession(void);
+#endif
+
 extern u16 gRecvCmds[MAX_RFU_PLAYERS][CMD_LENGTH];
 extern u8 gBlockSendBuffer[BLOCK_BUFFER_SIZE];
 extern u16 gLinkType;

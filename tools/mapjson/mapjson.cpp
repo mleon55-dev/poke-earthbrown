@@ -316,6 +316,10 @@ string generate_map_events_text(Json map_data) {
         text << bgs_label << ":\n";
         for (auto &bg_event : map_data["bg_events"].array_items()) {
             string type = json_to_string(bg_event, "type");
+            bool earthbrownOnly = bg_event["earthbrown_only"].bool_value();
+            if (earthbrownOnly)
+                text << ".ifdef EARTHBROWN\n";
+
             if (type == "sign") {
                 text << "\tbg_sign_event "
                      << json_to_string(bg_event, "x") << ", "
@@ -347,6 +351,9 @@ string generate_map_events_text(Json map_data) {
             } else {
                 FATAL_ERROR("Unknown bg event type '%s'. Expected 'sign', 'hidden_item', or 'secret_base'.\n", type.c_str());
             }
+
+            if (earthbrownOnly)
+                text << ".endif\n";
         }
         text << "\n";
     } else {

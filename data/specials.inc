@@ -452,4 +452,8 @@ gSpecials::
 	def_special UpdateLoreleiDollCollection
 	def_special LoopWingFlapSound
 	def_special CreateEnemyEventMon
+.ifdef EARTHBROWN
+	def_special EarthBrown_IsClockSet
+	def_special EarthBrown_ShowWallClock
+.endif
 gSpecialsEnd::
