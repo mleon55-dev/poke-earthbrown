@@ -49,6 +49,7 @@
 #include "wild_encounter.h"
 #include "constants/cable_club.h"
 #include "constants/event_objects.h"
+#include "constants/map_event_ids.h"
 #include "constants/maps.h"
 #include "constants/region_map_sections.h"
 #include "constants/songs.h"
@@ -342,6 +343,48 @@ static void Overworld_ResetStateAfterWhitingOut(void)
     VarSet(VAR_QL_ENTRANCE, 0);
 }
 
+#ifdef EARTHBROWN
+// The pen beside the Four Island Day Care has one way in, the tile (16, 13)
+// where the Day Care Man stands. With an Egg waiting, a map load steps him down
+// to (16, 14) wherever the player is, so a player on that tile or behind it has
+// no way out. He then waits beside the gate until the next map load. No in-game
+// warp lands there; this also frees a save already made in that position.
+static void FreePlayerFromFourIslandDayCare(void)
+{
+    s16 x = gSaveBlock1Ptr->pos.x;
+    s16 y = gSaveBlock1Ptr->pos.y;
+    bool32 inPen, behindMan = FALSE;
+    u32 i;
+
+    if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_FOUR_ISLAND)
+     || gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_FOUR_ISLAND))
+        return;
+
+    // (18, 12) to (22, 12) are on the path east of the fence.
+    inPen = x >= 10 && x <= 22 && y >= 6 && y <= 12 && (y < 12 || x < 18);
+
+    // Stepped forward, he also seals the gate tile and may stand on the player.
+    for (i = 0; i < OBJECT_EVENT_TEMPLATES_COUNT; i++)
+    {
+        const struct ObjectEventTemplate *man = &gSaveBlock1Ptr->objectEventTemplates[i];
+
+        if (man->localId == LOCALID_FOUR_ISLAND_DAYCARE_MAN)
+        {
+            behindMan = man->x == 16 && man->y == 14 && x == 16 && (y == 13 || y == 14);
+            break;
+        }
+    }
+
+    if (inPen || behindMan)
+    {
+        SetObjEventTemplateCoords(LOCALID_FOUR_ISLAND_DAYCARE_MAN, 15, 14);
+        // A continued save already has him loaded.
+        TryMoveObjectEventToMapCoords(LOCALID_FOUR_ISLAND_DAYCARE_MAN, MAP_NUM(MAP_FOUR_ISLAND),
+                                      MAP_GROUP(MAP_FOUR_ISLAND), 15, 14);
+    }
+}
+#endif
+
 static void Overworld_ResetStateOnContinue(void)
 {
     FlagClear(FLAG_SYS_SAFARI_MODE);
@@ -349,6 +392,9 @@ static void Overworld_ResetStateOnContinue(void)
     ChooseAmbientCrySpecies();
     UpdateLocationHistoryForRoamer();
     RoamerMoveToOtherLocationSet();
+#ifdef EARTHBROWN
+    FreePlayerFromFourIslandDayCare();
+#endif
 }
 
 // Routines related to game stats
@@ -805,6 +851,9 @@ static void LoadMapFromWarp(bool32 unused)
     SetDefaultFlashLevel();
     Overworld_ClearSavedMusic();
     RunOnTransitionMapScript();
+#ifdef EARTHBROWN
+    FreePlayerFromFourIslandDayCare();
+#endif
     TryRegenerateRenewableHiddenItems();
     UpdateLocationHistoryForRoamer();
     RoamerMoveToOtherLocationSet();

@@ -1141,6 +1141,45 @@ bool8 HandleWishPerishSongOnTurnEnd(void)
 
 #define FAINTED_ACTIONS_MAX_CASE 7
 
+#ifdef EARTHBROWN
+// Retail checks status-curing Abilities only as a move ends, so a Pokemon that
+// enters with a status they cure keeps it until then. These run the same check
+// on entry. Link battles keep the retail timing so both consoles agree.
+
+// For a battle script command: the cure script returns to the current command.
+bool32 TryCureStatusInScript(void)
+{
+    return !(gBattleTypeFlags & BATTLE_TYPE_LINK)
+        && AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, 0, 0, 0, 0);
+}
+
+// For the battle main loop, where no script is running.
+bool32 TryCureStatusOnEntry(void)
+{
+    // Return before the cursor is written: link battles must not see it change.
+    if (gBattleTypeFlags & BATTLE_TYPE_LINK)
+        return FALSE;
+    // A bare "end2" for the cure script to return to.
+    gBattlescriptCurrInstr = BattleScript_FaintedMonEnd;
+    if (!TryCureStatusInScript())
+        return FALSE;
+    BattleScriptExecute(gBattlescriptCurrInstr);
+    return TRUE;
+}
+
+// Trace copies its Ability after the switch-in commands have finished.
+static bool32 TryCureStatusAfterTrace(void)
+{
+    s32 i;
+    for (i = 0; i < gBattlersCount; i++)
+    {
+        if (gSpecialStatuses[i].traced)
+            return TryCureStatusOnEntry();
+    }
+    return FALSE;
+}
+#endif
+
 bool8 HandleFaintedMonActions(void)
 {
     if (gBattleTypeFlags & BATTLE_TYPE_SAFARI)
@@ -1171,6 +1210,20 @@ bool8 HandleFaintedMonActions(void)
                     gBattleStruct->faintedActionsState = 2;
                     return TRUE;
                 }
+#ifdef EARTHBROWN
+                // BattleScript_GiveExp also clears a fainted battler's Ability and item.
+                // The test above skips it for a player Pokemon whose party index matches
+                // a foe that already fainted, so clear them here. Left in a vacant slot,
+                // Abilities such as Lightning Rod and Pressure keep working. Link battles
+                // keep the retail data so both consoles agree.
+                if (!(gBattleTypeFlags & BATTLE_TYPE_LINK)
+                 && gBattleMons[gBattlerFainted].hp == 0
+                 && !(gAbsentBattlerFlags & gBitTable[gBattlerFainted]))
+                {
+                    gBattleMons[gBattlerFainted].item = ITEM_NONE;
+                    gBattleMons[gBattlerFainted].ability = ABILITY_NONE;
+                }
+#endif
             } while (++gBattleStruct->faintedActionsBattlerId != gBattlersCount);
             gBattleStruct->faintedActionsState = 3;
             break;
@@ -1208,6 +1261,9 @@ bool8 HandleFaintedMonActions(void)
         case 6:
             if (AbilityBattleEffects(ABILITYEFFECT_INTIMIDATE1, 0, 0, 0, 0)
              || AbilityBattleEffects(ABILITYEFFECT_TRACE, 0, 0, 0, 0)
+#ifdef EARTHBROWN
+             || TryCureStatusAfterTrace() // before a held Berry is used up
+#endif
              || ItemBattleEffects(ITEMEFFECT_NORMAL, 0, TRUE)
              || AbilityBattleEffects(ABILITYEFFECT_FORECAST, 0, 0, 0, 0))
                 return TRUE;
@@ -3208,6 +3264,16 @@ u8 IsMonDisobedient(void)
             gBattlescriptCurrInstr = BattleScript_IgnoresAndUsesRandomMove;
             gBattlerTarget = GetMoveTarget(gCalledMove, NO_TARGET_OVERRIDE);
             gHitMarker |= HITMARKER_DISOBEDIENT_MOVE;
+#ifdef EARTHBROWN
+            // The selected move's script has already run up to its attackcanceler.
+            // Undo what it set there, or the replacement, which sets only what it
+            // needs, would use the rest. Link battles returned above.
+            gBattleCommunication[MOVE_EFFECT_BYTE] = 0;
+            gBattleScripting.dmgMultiplier = 1;
+            gDynamicBasePower = 0;
+            gBattleStruct->dynamicMoveType = 0;
+            gHitMarker &= ~(HITMARKER_IGNORE_ON_AIR | HITMARKER_IGNORE_UNDERWATER);
+#endif
             return 2;
         }
     }

@@ -147,19 +147,787 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 
   The pre-fix `.gba` and `.elf` are in `build/evolearn-test/prefix/`. Saving after evolution, physical hardware, link play and Pal Park remain untested. The other suites were outside this focused run.
 
-## Pending fixes
+- [x] **Delayed Ability status cure** — Apply status-curing Abilities on entry, including lead and faint replacement. Check switching and Trace. **Reviewed 2026-12-27.**
 
-- [ ] **Delayed Ability status cure** — Apply status-curing Abilities on entry, including lead and faint replacement. Check switching and Trace.
-- [ ] **Multi-strike contact status** — Apply contact Ability effects to the intended battler. Check the final hit of multi-hit moves.
-- [ ] **Disobedience side effects** — Clear the move's pending side effect when the Pokémon disobeys.
-- [ ] **Lightning Rod vacant slot** — Prevent an empty battler slot from redirecting attacks in doubles.
-- [ ] **Stale Special Defense in doubles** — Refresh the correct battler's stat after leveling up.
-- [ ] **Icefall Cave cracked ice** — Reproduce interrupted ice movement and verify navigation after encounters.
-- [ ] **Four Island Day Care fence** — Reproduce the trapping position and verify exit after egg events and reload.
-- [ ] **Fishing-area lookup bounds** — Verify Pokédex locations against encounter data at boundary maps.
-- [ ] **Foresight AI** — Verify the AI checks the intended battler's state.
-- [ ] **Facade AI** — Verify move scoring uses the correct status.
-- [ ] **Weather AI** — Verify scoring uses the current weather and intended battler.
+  Cause: the status-curing check (`ABILITYEFFECT_IMMUNITY`) runs only as a move ends (`MOVEEND_IMMUNITY_ABILITIES`). Battle start (`TryDoEventsBeforeFirstTurn`), faint replacement (`BattleScript_HandleFaintedMon`, `HandleFaintedMonActions`) and Trace never run it, so a paralyzed Limber Pokémon keeps PAR, and moves at a quarter of its speed, until the first move ends. A voluntary switch already runs it (`BattleScript_ActionSwitch`), so it was delayed only for a Trace holder, whose Ability is copied after that check.
+
+  Change (`EARTHBROWN` only, skipped when `BATTLE_TYPE_LINK` is set):
+
+  - `Cmd_switchineffects` (`src/battle_script_commands.c`): cure after Spikes damage and switch-in Abilities, before switch-in items. This covers faint replacement and ordinary switching.
+  - `TryDoEventsBeforeFirstTurn` (`src/battle_main.c`): cure leads after switch-in Abilities, Intimidate and Trace, before switch-in items and the first action menu.
+  - `HandleFaintedMonActions` (`src/battle_util.c`): when a Trace holder has just entered, cure right after Trace copies, before held Berries.
+
+  The existing "cured its … problem!" message and status icon update are reused. As at the end of a move, the check covers every battler. No save, link packet or Pokémon record data changes.
+
+  Differences from FireRed 1.1 outside link battles:
+
+  - The entering Pokémon is cured before the next move or action menu, so turn order uses its real Speed.
+  - A replacement that would have eaten a Berry to cure the same status keeps the Berry.
+  - A cured Pokémon takes no end-of-turn poison or burn damage for the removed status (source inspection only).
+  - No game-logic `Random()` calls are added. The battle RNG also advances every frame, so the extra message shifts later rolls, as any on-screen delay does.
+
+  Evidence (2026-12-27, mGBA 0.11.0, `tests/abilitycure/run.py`): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. EarthBrown SHA-1 `ad96908418a076d2a3fd49a40beb0b423cfb642c`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`; pre-fix EarthBrown `41aa5546896ebcf783780ad2543bc30746b53a51`. Each case started a new game with no save file and fought a scripted wild battle from the ordinary menus. The pre-fix `.gba` and `.elf` are in `build/abilitycure-test/prefix/`. Stock and fixed EarthBrown passed all 16 cases; the pre-fix build passed 9 and failed the 7 that show the delay, so the command exits with code 1.
+
+  ```powershell
+  rtk proxy python tests/abilitycure/run.py --roms pokefirered_rev1 build/abilitycure-test/prefix/pokeearthbrown pokeearthbrown
+  ```
+
+  Status is read the first time a move starts, or the player is asked to act, after the Pokémon enters. PAR is paralysis, BRN is burn.
+
+  | Case (incoming Ability) | FireRed 1.1 (control) | Pre-fix EarthBrown | Fixed EarthBrown |
+  | --- | --- | --- | --- |
+  | `lead` (Limber) | PAR; foe moves first | Fail: PAR | Cured; player moves first |
+  | `faint` replacement (Limber) | PAR | Fail: PAR | Cured |
+  | `switch`, ordinary (Limber) | Cured | Pass | Cured |
+  | `trace-lead` (Trace copies Limber) | PAR | Fail: PAR | Cured |
+  | `trace-faint` | PAR | Fail: PAR | Cured |
+  | `trace-switch` | PAR | Fail: PAR | Cured |
+  | `foe-lead` (wild Limber) | PAR | Fail: PAR | Cured |
+  | `faint-berry` (Limber, Cheri Berry) | Cured, Berry eaten | Fail: Berry eaten | Cured, Berry kept |
+  | `control-faint` (Limber, burned) | BRN | Pass | BRN |
+  | `control-trace` (Trace copies Run Away, paralyzed) | PAR | Pass | PAR |
+  | `link-lead`, `link-faint` | PAR | Pass | PAR |
+  | `link-trace-lead`, `link-trace-faint`, `link-trace-switch` | PAR | Pass | PAR |
+  | `link-switch` | Cured | Pass | Cured |
+
+  Every case checks that the battle reaches its later action menus, that the healthbox PAR icon agrees with memory at each one, and that the player can run. The `Random()` calls made by game logic before the check match the control in every case. Controls and link cases also match the control's turn order and RNG state.
+
+  Codex review follow-up (2026-12-27). `TryCureStatusOnEntry` wrote `gBattlescriptCurrInstr = BattleScript_FaintedMonEnd` before the link check, so a link-flagged call changed the battle-script cursor although the cure was skipped. It now returns on `BATTLE_TYPE_LINK` before that write. `TryCureStatusInScript` never wrote the cursor when flagged, and `TryCureStatusAfterTrace` only reaches it through the guarded helper.
+
+  In each `link-*` case the harness records the cursor at every flagged helper call, puts a marker value there for the length of the call, and restores it on return, so a write is caught even when the value would not change. Each case must reach its expected call sites with the flag set. The pre-guard build (SHA-1 `9bf69d117a610cb825a5b6c5e60ab53f07f26880`, kept in `build/abilitycure-test/preguard/`) failed all six link cases on the cursor, while its status, turn order and RNG matched stock. Stock and the pre-fix build have no helpers to check.
+
+  | Flagged call site | Cases | Pre-guard cursor | Fixed |
+  | --- | --- | --- | --- |
+  | Battle start (`TryDoEventsBeforeFirstTurn`) | all six | Changed: `0x00000000` to `BattleScript_FaintedMonEnd` | Unchanged |
+  | After Trace, on switch | `link-trace-switch` | Changed to `BattleScript_FaintedMonEnd` | Unchanged |
+  | After Trace, on faint replacement | `link-trace-faint` | Written; already held `BattleScript_FaintedMonEnd` | Unchanged |
+  | `Cmd_switchineffects` | faint and switch cases | Unchanged | Unchanged |
+
+  ```powershell
+  rtk proxy python tests/abilitycure/run.py --roms pokefirered_rev1 build/abilitycure-test/preguard/pokeearthbrown --scenarios link-lead link-faint link-switch link-trace-lead link-trace-faint link-trace-switch
+  ```
+
+  Remaining gaps. The `link-*` cases only set `BATTLE_TYPE_LINK` in a local mGBA battle while Pokémon enter; no two-console battle was run. The cursor check covers the helper calls, not the cursor over a whole link battle against stock.
+
+  - [ ] Cable and Wireless Adapter single battles with each supported retail partner, as host and guest: paralyzed Limber lead, faint replacement, switch and Trace. Both consoles must agree on timing and outcome.
+  - [ ] Link double and multi battles, including the multi-battle faint replacement path.
+  - [ ] Union Room battle, and EarthBrown to EarthBrown.
+  - [ ] Physical hardware.
+
+  Also not covered by the regression: trainer battles (the switch prompt and opposing replacements), doubles, Baton Pass, Roar and Whirlwind, Spikes, and curing Abilities other than Limber.
+
+  Independent Codex review: verified the guard precedes the cursor assignment in `TryCureStatusOnEntry`. Rebuilt EarthBrown and checked `compare_firered_rev1` (`OK`), with ROM SHA-1 values matching those above. A fresh mGBA run passed all six link-flagged cases on stock FireRed 1.1 and fixed EarthBrown, including lead, replacement, switch and Trace paths. The archived pre-guard ROM failed the cursor assertion on the link lead (`0x00000000` changed to `0x081D8CC3`). Focused lead, faint and ordinary-switch runs passed on fixed EarthBrown; the archived pre-fix ROM reproduced the delayed cure for lead and faint. The broader 16-case results above are Claude's final run. Physical link play and the other battle paths listed here remain open.
+
+- [x] **Multi-strike contact status** — Keep a contact Ability's status from leaking to the defender after a multi-hit move. **Reviewed 2026-12-27.**
+
+  Cause: Static, Flame Body, Poison Point and Effect Spore put their status in `gBattleCommunication[MOVE_EFFECT_BYTE]` with `MOVE_EFFECT_AFFECTS_USER` and run `seteffectsecondary`. `SetMoveEffect` removes the "affects user" bit but leaves the status in the byte. A single-hit move runs its own `seteffectwithchance` before the contact Ability, so nothing reads the leftover. A multi-hit move runs move end, including contact Abilities, after every hit and `seteffectwithchance` after the loop (`BattleScript_MultiHitEnd`, `BattleScript_TripleKickEnd`). A later hit overwrites the byte, but after the last hit the leftover is read with no "affects user" bit, so it targets the defender. That command rolls `Random() % 100 <= chance`, which passes 1 time in 100 even for a move with 0% chance, so the glitch is rare. The last hit need not be the move's last planned hit: if Effect Spore puts the attacker to sleep, the loop ends early with the byte still set.
+
+  Change (`EARTHBROWN` only, skipped when `BATTLE_TYPE_LINK` is set): in `Cmd_moveend` (`src/battle_script_commands.c`), at `MOVEEND_IMMUNITY_ABILITIES`, the state right after contact Abilities, a multi-hit move (`gMultiHitCounter != 0`) restores the byte from `gBattleScripting.multihitMoveEffect`. That is the value the loop itself copies before each hit: 0, or Twineedle's poison. No script, script timing, save, link packet or Pokémon data changes, and no `Random()` call is added. When the glitch would have fired, its message is gone and, for sleep, so is the `Random()` call for the defender's sleep turns.
+
+  Also changed: `tests/multistrike/run.py`, `tests/multistrike/multistrike_test.lua` (new, using the stub from `tests/roamer/`), and a note in the [compatibility guide](earthbrown-compatibility.md).
+
+  Exact reproduction: a level 30 Rattata uses Double Kick on a wild level 40 Pikachu (Static) that only knows Splash. Static's roll fails on hit 1 and passes on hit 2, and the final effect roll returns 0. Rattata is paralyzed by Static, then Pikachu is paralyzed too. Each case starts a new game with no save file. Setup calls game functions; the move runs from the ordinary battle menus. `gRngValue` is `0x5EED0001` before the Pokémon are created and `0x1234ABCD` before the battle starts. A breakpoint on `Random` then writes the seed for a chosen result, by calling function, during the player's move: no critical hit, full damage, accuracy passes, five hits for Fury Swipes, and the listed Ability and effect rolls. The handlers are not modified.
+
+  Evidence (2026-12-27, mGBA 0.11.0): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. EarthBrown SHA-1 `eb7d17d5fca25533fa70b34df5fca766323d8470`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`; pre-fix EarthBrown `ad96908418a076d2a3fd49a40beb0b423cfb642c` (`.gba` and `.elf` in `build/multistrike-test/prefix/`). Stock passed 14 of 14 cases and fixed EarthBrown 14 of 14. The pre-fix build passed 10 and failed the 4 leak cases, so the command exits with code 1.
+
+  ```powershell
+  rtk proxy python tests/multistrike/run.py --roms pokefirered_rev1 build/multistrike-test/prefix/pokeearthbrown pokeearthbrown
+  ```
+
+  Status is attacker / defender as the player's move finishes (`HandleAction_ActionFinished`). PAR is paralysis, SLP sleep, PSN poison.
+
+  | Case | Hits | FireRed 1.1 (control) | Pre-fix EarthBrown | Fixed EarthBrown |
+  | --- | --- | --- | --- | --- |
+  | `double`: Double Kick, Static on the last hit | 2 | PAR / PAR | Fail: PAR / PAR | PAR / none |
+  | `fury`: Fury Swipes, same | 5 | PAR / PAR | Fail: PAR / PAR | PAR / none |
+  | `triple`: Triple Kick, same | 3 | PAR / PAR | Fail: PAR / PAR | PAR / none |
+  | `spore-sleep`: Effect Spore sleeps the attacker on hit 1 | 1 | SLP / SLP | Fail: SLP / SLP | SLP / none |
+  | `double-first`: Static on the first hit only | 2 | PAR / none | Pass | PAR / none |
+  | `single`: Tackle, Static | 1 | PAR / none | Pass | PAR / none |
+  | `no-static`: Double Kick, Static fails twice | 2 | none / none | Pass | none / none |
+  | `synchronize`: Umbreon, so Synchronize returns the paralysis (final roll fails) | 2 | PAR / PAR | Pass | PAR / PAR |
+  | `twineedle`: the move's own poison | 2 | none / PSN | Pass | none / PSN |
+  | `link-double`, `link-fury` | 2, 5 | PAR / PAR | Pass | PAR / PAR |
+  | `link-spore-sleep` | 1 | SLP / SLP | Pass | SLP / SLP |
+  | `link-single` | 1 | PAR / none | Pass | PAR / none |
+  | `link-twineedle` | 2 | none / PSN | Pass | none / PSN |
+
+  Every case checks the hit count, the "Hit N time(s)!" message, the Ability message where one is expected, that the battle reaches its next action menu, and that the player can run. Against stock, the fixed build matched the HP at every hit and after the move. Its `Random()` callers during the move and its messages also matched, except that the four leak cases lack stock's one extra defender message (and `spore-sleep` its one sleep-turn `Random()` call).
+
+  Link scope: the `link-*` cases set `BATTLE_TYPE_LINK` in a local mGBA battle only while the player's move runs its move-end and effect commands, and clear it before controller commands. They match stock in status, hit count, HP, messages, the pending effect byte and the `Random()` callers over the whole battle, so the retail leak is still there in link battles. No two-console battle was run.
+
+  Untested:
+
+  - [ ] Two-console cable and Wireless Adapter battles, including Union Room.
+  - [ ] Physical hardware.
+  - [ ] Flame Body and Poison Point, and Effect Spore's poison and paralysis (same code path, source inspection only).
+  - [ ] The opposing Pokémon attacking, doubles, trainer battles, and multi-hit moves called by Metronome or Sleep Talk.
+
+  The other regression suites were outside this focused run.
+
+  Independent Codex review confirmed that the link guard precedes the effect-byte write. A fresh mGBA run passed all 14 cases on fixed EarthBrown and stock FireRed 1.1, including all five link-flagged cases. The archived pre-fix ROM reproduced all four targeted leaks. The Double Kick screenshots show that the attacker still receives Static's paralysis and that the defender's PAR icon is gone on the fixed ROM. `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`.
+
+- [x] **Disobedience side effects** — Clear the selected move's pending effect and damage modifiers when a disobedient Pokémon uses another move. **Reviewed 2026-12-27.**
+
+  Root cause: a move script can set things up before `attackcanceler`, and `attackcanceler` is where `IsMonDisobedient` runs. In its random-move branch (`src/battle_util.c`), the script jumps to `BattleScript_IgnoresAndUsesRandomMove` and then `jumptocalledmove`, which starts the replacement's script. That script sets only what its own move needs, so anything else the selected move set is still pending:
+
+  | Left pending | Set before the check by, for example | Read by the replacement at |
+  | --- | --- | --- |
+  | `MOVE_EFFECT_BYTE` | `setmoveeffect`: Overheat, Superpower, recoil, Poison Sting | `seteffectwithchance` |
+  | `gBattleScripting.dmgMultiplier` | Facade, Surf, Gust, Stomp, Revenge, SmellingSalt, Weather Ball | damage calculation |
+  | `gDynamicBasePower` | Flail, Eruption | damage calculation |
+  | `gBattleStruct->dynamicMoveType` | Weather Ball | damage and type calculation |
+  | `HITMARKER_IGNORE_ON_AIR` | Gust, Twister, Thunder, Sky Uppercut | accuracy check |
+  | `HITMARKER_IGNORE_UNDERWATER` | Surf, Whirlpool | accuracy check |
+
+  `HITMARKER_IGNORE_UNDERGROUND` is only set after the check, so it cannot carry over. Effects marked `MOVE_EFFECT_CERTAIN` always apply; other side effects roll with the replacement's chance, which for Tackle's 0% still passes 1 time in 100. A replacement that sets the same item overwrites it, except that Eruption keeps a power already set.
+
+  The other disobedience branches do not run a replacement. Loafing, hitting itself and ignoring orders while asleep end the action, and `HandleAction_ActionFinished` or the next action resets this state. Falling asleep sets its own effect first.
+
+  Change (`EARTHBROWN` only): the random-move branch of `IsMonDisobedient` resets all six before returning: the effect byte, power and type to 0, the multiplier to 1, and both markers off. The replacement's script then sets its own. The function's existing `BATTLE_TYPE_LINK | BATTLE_TYPE_POKEDUDE` return comes first, so no new write can happen in a link battle. In the compiled function the mask test and branch are at `0x801d518`–`0x801d522`, and the new stores start at `0x801d6ea`. No save, ROM header, link packet or Pokémon data changes. Damage, hits and `Random()` calls after the redirect now follow the replacement alone.
+
+  Also changed: `tests/disobedience/run.py` and `tests/disobedience/disobedience_test.lua` (new, using the stub from `tests/roamer/`), and a note in the [compatibility guide](earthbrown-compatibility.md).
+
+  Exact reproduction: a level 30 Rattata with another Trainer's name (so it obeys like a traded Pokémon, with no badges) selects Overheat in slot 0; slot 1 holds Tackle. The foe is a level 40 Pidgey that only knows Splash. The obedience rolls return 255 (disobey), 0 (use another move) and 1 (slot 1). Rattata ignores orders, uses Tackle, and its Sp. Atk drops two stages. Each case starts a new game with no save file. Setup calls game functions; the move is selected from the ordinary battle menu. `gRngValue` is `0x5EED0001` before the Pokémon are created and `0x1234ABCD` before the battle starts. A breakpoint on `Random` then writes the seed for a chosen result, by calling function, during the player's move: the obedience rolls, no critical hit, full damage, accuracy passes, and an effect roll of 0. The handlers are not modified. The roll values are documented at the top of the Lua script.
+
+  Weather and out-of-reach cases use a level 40 Persian foe, which is faster and uses Rain Dance, Fly or Dive first. Facade cases start with Rattata poisoned.
+
+  Evidence (2026-12-27, mGBA 0.11.0): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. EarthBrown SHA-1 `16d5c065e431f99c188940ad155a0647bbc3fab0`; FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`; pre-fix EarthBrown `eb7d17d5fca25533fa70b34df5fca766323d8470` (`.gba` and `.elf` in `build/disobedience-test/prefix/`). All 31 cases passed on all three ROMs, where a pass for stock and pre-fix means the leak appears in the ten leak cases. The `gust-tackle` case was also run against the intermediate build that cleared only the effect byte (SHA-1 `810336de69d3349c477ca53e4a0549ff42a88567`): it failed, with Tackle hitting the flying foe.
+
+  ```powershell
+  rtk proxy python tests/disobedience/run.py
+  ```
+
+  Results are read as the player's move finishes (`HandleAction_ActionFinished`).
+
+  Leak cases. Each has a `ref-*` case that selects Splash, which leaves nothing pending, and reaches the same replacement.
+
+  | Case: selected → action taken | FireRed 1.1 and pre-fix EarthBrown | Fixed EarthBrown (same as its `ref-*` case) |
+  | --- | --- | --- |
+  | `overheat-tackle`: Overheat → Tackle | attacker Sp. Atk −2 | no change |
+  | `superpower-tackle`: Superpower → Tackle | attacker Attack −1, Defense −1 | no change |
+  | `doubleedge-tackle`: Double-Edge → Tackle | attacker takes recoil | no recoil |
+  | `poisonsting-tackle`: Poison Sting → Tackle | foe poisoned (effect roll forced to 0) | no status |
+  | `flail-tackle`: Flail → Tackle | 13 damage, Flail's power | 21 damage |
+  | `flail-eruption`: Flail → Eruption | 5 damage, Flail's power | 28 damage |
+  | `facade-tackle`: Facade while poisoned → Tackle | 39 damage, doubled | 19 damage |
+  | `gust-tackle`: Gust at a flying foe → Tackle | hits for 30 | misses |
+  | `surf-tackle`: Surf at a diving foe → Tackle | hits for 30 | misses |
+  | `weatherball-tackle`: Weather Ball in rain → Tackle | 12 damage, as a doubled Water move | 15 damage |
+
+  Controls, identical on all three ROMs:
+
+  | Case | Outcome |
+  | --- | --- |
+  | `obey-overheat`, `obey-poisonsting`, `obey-gust` | the selected move runs with its effect; Gust hits the flying foe |
+  | `replace-superpower`, `replace-ember` | the replacement applies its own stat drops or burn |
+  | `replace-flail`, `replace-facade`, `replace-gust`, `replace-weatherball` | the replacement keeps its own power, doubling, type and reach |
+  | `loaf`, `self-hit`, `nap` | loafs, hurts itself or falls asleep; no other change |
+  | `link-overheat`, `link-poisonsting`, `link-gust` | with the link flag set it obeys and uses the selected move |
+
+  Every case checks the move announced and the foe's HP, every stat stage and status listed, both menus, and that the player can run. In each leak case the fixed build matched stock's `ref-*` run in state after the move (apart from the unused move's PP), state at both menus, messages and `Random()` callers over the whole battle, and stock's leak run differed from that reference. In the other cases it matched stock's state, messages and `Random()` callers over the whole battle; only the pending values at the redirect differ. The pre-fix build matched stock in every case.
+
+  Link scope: the `link-*` cases set `BATTLE_TYPE_LINK` at entry to `IsMonDisobedient`, with the disobeying rolls still armed, and clear it before the next controller command. The function returns without an obedience roll, as on stock. These are emulator flag checks; no two-console battle was run.
+
+  Untested:
+
+  - [ ] Two-console cable and Wireless Adapter battles, including Union Room.
+  - [ ] Physical hardware.
+  - [ ] Stomp, Revenge, SmellingSalt, Twister, Thunder, Sky Uppercut and Whirlpool as the selected move (same state as the tested cases, source inspection only).
+  - [ ] Ignoring orders while asleep with Snore or Sleep Talk selected (that branch is unchanged).
+  - [ ] Doubles and trainer battles, and a replacement that is a two-turn, multi-hit or calling move.
+
+  The other regression suites were outside this focused run.
+
+  Independent Codex review rechecked all 93 archived mGBA logs against the harness assertions and verified the ROM hashes for each run. Fresh mGBA runs passed 18 cases per ROM, including the reference cases, the effect and damage modifier leaks, replacement effects, and the link flag controls for Overheat and Gust. Stock and pre-fix EarthBrown reproduced the expected leaks. The compiled link and Poké Dude guard returns before every new write. `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`.
+
+- [x] **Lightning Rod vacant slot and other leftover Abilities** — Clear the fainted battler's Ability and held item when the normal cleanup is skipped. **Reviewed 2026-12-27.**
+
+  Root cause: retail can leave a fainted battler's Ability and held item in its slot. `Cmd_getexp` clears both, but `HandleFaintedMonActions` skips that script when `givenExpMons` already has the bit for the battler's party index. Only foe faints set those bits, yet the test applies to both sides. So a player Pokémon whose party index matches a foe that already fainted keeps both, and `FaintClearSetData` does not clear them either. With no replacement, the slot is left with 0 HP, the absent flag and the old Ability. Several lookups search every slot for an Ability without testing HP, so it keeps working.
+
+  The plain case does not reproduce: without that index match, and for any foe slot, the data is cleared before the next move (the `*-cleared`, `cleared-*` and `foe-vacant-*` cases below). Link, Trainer Tower, Battle Tower and e-Reader battles never set the bits, so by source inspection they cannot reach this state this way.
+
+  What the leftover Ability did, each against a control where it was cleared:
+
+  | Case | Leftover | FireRed 1.1 and pre-fix | Control, and fixed |
+  | --- | --- | --- | --- |
+  | `vacant-*`, `later-*`, `metronome-*` | Lightning Rod | the foe's Electric move is drawn into the empty slot | hits the living target |
+  | `pressure`: foe uses Swift | Pressure | foe spends 2 PP | 1 PP |
+  | `pressure-own`: the player's own Earthquake | Pressure | 2 PP | 1 PP |
+  | `plus`: Minun uses Water Gun | Plus | 27 damage | 19 |
+  | `airlock`: Water Gun in rain | Air Lock | 36 damage (no rain boost) | 52 |
+  | `trap`: sleeping Chansey with Natural Cure | Shadow Tag | the foe's AI cannot switch it out | it switches |
+
+  The leftover item had no effect that source inspection could find; retail clears it with the Ability on every other faint.
+
+  Change (`EARTHBROWN` only, `HandleFaintedMonActions` in `src/battle_util.c`): when the test skips the script for a fainted battler that is not yet absent, clear its item and Ability, as the script would have. `BATTLE_TYPE_LINK` is tested first, so link battles keep the retail data. This replaces an earlier version of this fix that checked HP at the two Lightning Rod redirects; `src/battle_main.c` and `include/battle_util.h` are no longer changed. The party's held item, save data, ROM header, link packets and Pokémon data are untouched, and FireRed 1.1 builds are unaffected.
+
+  Changed: `src/battle_util.c`, `tests/lightningrod/run.py` and `lightning_rod_test.lua` (new, using the stub from `tests/roamer/`), this file and the [compatibility guide](earthbrown-compatibility.md).
+
+  Exact reproduction (`vacant-left`): the player has a level 20 Rhyhorn (Lightning Rod) in party slot 1 and a level 50 Starmie in slot 2, against a two Pokémon double battle of a level 5 Rattata (opposing left, Splash) and a level 10 Pidgey (opposing right, Thunderbolt).
+
+  1. Starmie uses Water Gun on Rattata; Rhyhorn uses Splash. Pidgey's Thunderbolt is drawn to the living Rhyhorn.
+  2. Starmie uses Water Gun on Rhyhorn, which faints with no replacement. Pidgey aimed Thunderbolt at Starmie.
+  3. Stock: "RHYHORN's LIGHTNINGROD took the attack!", "It doesn't affect RHYHORN", and Starmie is unharmed.
+
+  `vacant-right` mirrors the positions. The other leftover cases use the same two turns, with Ice Beam and a level 20 holder that has the Ability under test and a Charcoal, then show the effect in a third turn (`trap` uses a fourth). Their foes and moves are listed in `LEFTOVERS` in `lightning_rod_test.lua`.
+
+  Fixture: a new game with no save file; the Twins Eli & Anne table entry is patched in the emulator's copy of the ROM to read the foe party from EWRAM. Setup calls game functions; the knockouts and moves come from the battle menus and the foes' own AI. `gRngValue` is `0x5EED0001` before the Pokémon are created and `0x1234ABCD` before the battle starts. A breakpoint on `Random` forces, for the whole battle, the foe's target, Metronome's Thunderbolt and its target, the sleeping foe's wish to switch, no critical hit, full damage, accuracy passes and no paralysis. The handlers are not modified.
+
+  Evidence (2026-12-27, mGBA 0.11.0): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. FireRed 1.1 SHA-1 `dd5945db9b930750cb39d00c84da8571feebf417`; pre-fix EarthBrown `16d5c065e431f99c188940ad155a0647bbc3fab0` (`.gba` and `.elf` in `build/lightningrod-test/prefix/`); fixed EarthBrown `aa2934adfb75483672cf0a388144912e74f267ed` (kept in `build/lightningrod-test/fixed/`). Stock, pre-fix and fixed EarthBrown each passed 34 of 34 cases, where a pass for stock and pre-fix means the bug appears in the leftover cases.
+
+  Other work in this folder rebuilt `pokeearthbrown.gba` partway through a run, so the fixed results come from a second run on that saved copy, judged against the same stock logs. The copy also contains the other changes present in the folder at that time.
+
+  ```powershell
+  rtk proxy python tests/lightningrod/run.py
+  ```
+
+  Lightning Rod cases. Battlers: 0 and 2 are the player's left and right, 1 and 3 the opposing left and right. "Slot" is the battler under test as the move starts on FireRed 1.1 (HP / Ability / absent flag; Ability 31 is Lightning Rod, 50 Run Away); on the fixed build a fainted player slot reads Ability 0. The `-right` case of a pair mirrors the battlers shown.
+
+  | Case | Slot | Chosen | FireRed 1.1 and pre-fix: actual target, result | Fixed: actual target, result |
+  | --- | --- | --- | --- | --- |
+  | `vacant-left`, `-right`: faint and attack in one turn | 0: 0 / 31 / 1 | 2 | **0**, message, Starmie unharmed | 2, Starmie −6 |
+  | `later-left`, `-right`: attack the turn after | 0: 0 / 31 / 1 | 2 | **0**, message, Starmie unharmed | 2, Starmie −6 |
+  | `metronome-left`, `-right` (`GetMoveTarget`) | 0: 0 / 31 / 1 | Metronome | **0**, message, Starmie unharmed | 2, Starmie −6 |
+  | `chosen-vacant`: foe aimed at the holder | 0: 0 / 31 / 1 | 0 | 2, Starmie −6 | same |
+  | `tackle-left`: non-Electric move | 0: 0 / 31 / 1 | 2 | 2, Starmie −4 | same |
+  | `plain-left`, `-right`: no Lightning Rod left | 0: 0 / 50 / 1 | 2 | 2, Starmie −6 | same |
+  | `cleared-left`, `-right`: holder faints, no index match | 0: 0 / 0 / 1 | 2 | 2, Starmie −6 | same |
+  | `living-left`, `-right`, `living-metronome` | 0: 64 or 62 / 31 / 0 | 2 or Metronome | 0, message, Rhyhorn immune | same |
+  | `foe-vacant-left`, `-right`: player attacks an emptied foe side | 1: 0 / 0 / 1 | 3 | 3, foe −9 | same |
+  | `foe-living-left`: living foe holder | 1: 36 / 31 / 0 | 3 | 1, message, Rhyhorn immune | same |
+
+  Each Lightning Rod case also checks HP on all four battlers and plays one more full turn, in which Starmie takes damage on the fixed build and stays unharmed on stock while the leftover remains.
+
+  Emulator link flag checks (not link play): `link-left`, `link-right`, `link-metronome-left`, `link-metronome-right`, `link-living-left` and `link-pressure` set `BATTLE_TYPE_LINK` while the holder's faint is handled; the Lightning Rod ones also set it as the Electric move starts. On the fixed build the leftover data stayed, as on stock: the move was redirected, or `pressure` took 2 PP. A real link battle cannot build this state by this path.
+
+  Untested:
+
+  - [ ] Two-console cable and Wireless Adapter battles, including Union Room.
+  - [ ] Physical hardware.
+  - [ ] Magnet Pull, Arena Trap, Cloud Nine and Minus (same lookups as cases above, not run separately).
+  - [ ] The other leftover cases in the player's right slot.
+  - [ ] Leftover data on a foe slot (no way to create it was found), and reviving a fainted partner.
+
+  The other regression suites were outside this focused run.
+
+  Independent Codex review verified the link, HP and absent checks in the compiled cleanup. The archived stock and pre-fix ROM hashes and logs matched all 34 expectations per ROM. The original fixed logs in `build/lightningrod-test/` included runs affected by the concurrent rebuild. A fresh run passed all 34 fixed cases against the verified stock controls, using a frozen copy of the newer checkout ROM and ELF (ROM SHA-1 `517fbe0388911b2f73a5ba6a991c46a2b375dea7`) and private emulator settings. All six link flag cases passed. The frozen stock ROM matched `firered_rev1.sha1`.
+
+- [x] **Stale Special Defense in doubles** — Refresh the right-hand battler's Special Defense after leveling up. **Reviewed 2026-12-27.**
+
+  Cause: after a level up, `Cmd_getexp` (`src/battle_script_commands.c`) copies the new party stats into the battle structure with one block per player position. Battler 0 (player's left) copies every stat. Battler 2 (player's right) copies Speed a second time where Special Defense belongs, so its Special Defense stays at the old value while the battle reads it. The party record is correct. The battler and party indices are correct too: each block tests `gBattlerPartyIndexes[n] == expGetterMonId`, so it follows whichever party slot holds that position. Only Special Defense is affected; level, HP, max HP, Attack, Defense, Speed and Sp. Atk matched the party record.
+
+  Change (`EARTHBROWN` only): the existing `BUGFIX` branch, which copies Special Defense to battler 2, now also applies to EarthBrown. HP, stat stages and the level-up script are unchanged. No save, link packet or Pokémon record data changes.
+
+  Changed: `src/battle_script_commands.c`, `tests/spdef/run.py` and `spdef_test.lua` (new, using the stub from `tests/roamer/`), this file and the [compatibility guide](earthbrown-compatibility.md).
+
+  Link scope: `Cmd_getexp` skips to its end when `BATTLE_TYPE_LINK` is set (also Trainer Tower, Battle Tower, Safari and e-Reader battles), so link battles cannot reach the copy and no extra guard was added. In `link-right` the flag is set in a local mGBA battle while the faint is handled: no ROM gave Exp. Points or a level. No two-console battle was run.
+
+  Evidence (mGBA 0.11.0, `tests/spdef/`): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. Other sessions were editing this tree, so the pre-fix and fixed EarthBrown ROMs were built from one private copy of it (including their unreviewed changes), differing only in this guard. They differ in 24 bytes, `0x08022446`–`0x0802245d`, inside `Cmd_getexp`. SHA-1: FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`, pre-fix `4492e1e6da66852ae8725978abe240f56c3a7f00`, fixed `277dfd2622a39be9e5b8a5de0e640c94649faa37`. All six cases passed on all three, where a pass for stock and pre-fix means the stale value appears in `level-right`. A second run, with the fixed ROM replaced by a build of the live checkout (SHA-1 `517fbe0388911b2f73a5ba6a991c46a2b375dea7`), also passed every case.
+
+  ```powershell
+  rtk proxy python tests/spdef/run.py --mgba build/spdef-test/mgba/mGBA.exe --stock build/spdef-test/stock/pokefirered_rev1 --prefix build/spdef-test/prefix/pokeearthbrown --fixed build/spdef-test/fixed/pokeearthbrown
+  ```
+
+  Each case starts a new game with no save file. The leveler is a Hypno and its partner a level 70 Machamp, against a trainer's level 70 Chansey (battler 1, knocked out) and level 18 Jolteon (battler 3, BubbleBeam). Setup calls game functions and patches the Twins' table entry in the emulator's copy of the ROM; moves come from the battle menus. In `level-left` and `level-right`, Jolteon attacks once before Amnesia, once after it, and once after the level up. No critical hit, full damage and no added effect are forced. The knockout gives each doubles Pokémon 1,912 Exp. Points (3,825 in singles; none in `link-right`). `build/spdef-test/mgba/` is a private copy of `C:\mGBA-0.11.0`, so that concurrent harnesses do not share `qt.ini`.
+
+  `level-right`: battler 2, party slot 1, Hypno level 10 → 14.
+
+  | Value | Before | After: party, all ROMs | After: battle, FireRed 1.1 and pre-fix | After: battle, fixed |
+  | --- | --- | --- | --- | --- |
+  | HP / max HP | 18 / 38 | 19 / 50 | 19 / 50 | 19 / 50 |
+  | Attack, Defense | 23, 19 | 30, 24 | 30, 24 | 30, 24 |
+  | Speed, Sp. Atk | 19, 18 | 25, 24 | 25, 24 | 25, 24 |
+  | **Sp. Def** | **28** | **37** | **28 (stale)** | **37** |
+  | BubbleBeam after the level up (Amnesia +2) | 11 damage before it | — | 11 damage | 8 damage |
+
+  The stale value was still there at the next two action menus. The partner (battler 0, Machamp) was 215 / 215 HP, 198 Atk, 120 Def, 100 Speed, 98 Sp. Atk, 145 Sp. Def before and after, in party and battle data.
+
+  `level-left`, identical on all three ROMs: battler 0, party slot 0, Hypno level 10 → 14.
+
+  | Value | Before | After: party and battle |
+  | --- | --- | --- |
+  | HP / max HP | 20 / 38 | 21 / 49 |
+  | Attack, Defense | 21, 19 | 27, 25 |
+  | Speed, Sp. Atk, Sp. Def | 21, 20, 31 | 27, 26, 41 |
+  | BubbleBeam damage with Amnesia | 10 | 8 |
+
+  The partner (battler 2) stayed at 206 / 206 HP, 174 Atk, 130 Def, 103 Speed, 112 Sp. Atk, 149 Sp. Def.
+
+  Controls, identical on all three ROMs:
+
+  | Case | Outcome |
+  | --- | --- |
+  | `nolevel-left`, `nolevel-right` | level 30 Hypno gains the Exp. Points without leveling; Sp. Def stays 83 (left) and 74 (right) |
+  | `singles-level` | level 10 → 16; Sp. Def 31 → 46 in party and battle, and the next BubbleBeam reads 46 |
+  | `link-right` | no Exp. Points or level; Sp. Def stays 28 |
+
+  In `level-left` and `level-right` the Sp. Def stage from Amnesia (+2) was unchanged across the level up. Every level-up case raised HP by the max HP gained, and every attack's damage matched the battle formula for the Sp. Def it read.
+
+  Untested:
+
+  - [ ] Two-console cable and Wireless Adapter battles, including Union Room.
+  - [ ] Physical hardware.
+  - [ ] A level up after switching, where the position holds a party slot other than 0 or 1.
+  - [ ] A transformed battler 2 that levels up. By source inspection its copied Sp. Def is now replaced by its own party value, as its other stats already are and as battler 0's are.
+
+  The other regression suites were outside this focused run.
+
+  Independent Codex review reran all six mGBA cases on each of the three archived ROMs with private emulator settings. All 18 passed. On stock and pre-fix EarthBrown, right-hand Hypno's battle Special Defense stayed at 28 after the party stat reached 37, and the next BubbleBeam dealt 11 damage. The fixed ROM used 37 and took 8 damage. The private EarthBrown ROMs differ by 24 bytes inside `Cmd_getexp`, and the stock ROM matches `firered_rev1.sha1`. The emulator link flag prevented experience gain on all three ROMs.
+
+- [x] **Icefall Cave cracked ice** — Review interrupted ice movement and verify navigation after encounters. **Reviewed and closed as not reproduced (2026-12-27).**
+
+  Result: no tested sequence left a tile, flag or player position wrong after a wild battle, on FireRed 1.1 or EarthBrown. The investigation produced an emulator regression suite and no game code changes.
+
+  How the puzzle works (1F only):
+
+  - The nine thin tiles are (8,3), (10,5), (15,5), (8,9), (9,9), (16,9), (8,10), (9,10) and (8,14). They match `sIcefallCaveIceCoords`; entry `i` sets temp flag `i + 1`.
+  - `IcefallCaveIcePerStepCallback` (`src/field_tasks.c`) sees the new destination tile as a step starts, waits, then writes cracked (`0x35A`) or hole (`0x35B`). A hole sets `VAR_TEMP_1`, and the map's frame script drops the player to the same coordinates on B1F.
+  - A wild encounter is checked only when a step or turn ends. Returning from battle runs `ResumeMap`, which creates a new task. `setstepcallback` records the current position without acting on it. The map grid stays in RAM; after loading a save, `SetIcefallCaveCrackedIceMetatiles` redraws cracked tiles from the flags. Warping out clears the flags.
+
+  Timing seen in the traces, stepping onto thin ice:
+
+  | Movement | Frames per tile | Crack and encounter |
+  | --- | --- | --- |
+  | Walk | 16 | Crack written 6 frames into the step, well before the step ends |
+  | Run | 8 | Crack written at 6 frames; battle starts at 10 |
+  | Bicycle | 6 | From a standstill, the encounter check can run while the crack is still pending. The task keeps running through the battle transition and writes it before tasks are reset (79 frames later in that trace). The tile is cracked on return |
+
+  Stepping onto cracked ice, the fall script locks the controls 7 frames into the step, before the step ends (the Bicycle rides cracked ice at running speed). An armed encounter did not start on that step when walking, running or cycling.
+
+  Fixture (`tests/icefall/`): each case starts a new game with no save file. Setup calls game functions: Pokédex-menu and Running Shoes flags, a level 100 Mewtwo with Psychic, and `SetWarpDestination`/`DoWarp` to 1F. Bicycle cases add and register the Bicycle, then press SELECT. All movement is held buttons. Encounters use the game's own check; breakpoints choose only its rolls (`Random()` calls from `wild_encounter.c` and that file's private rate roll), failing them normally and passing them when a case arms an encounter. No game code is patched. To run from a battle: RIGHT, DOWN, A.
+
+  Inputs are listed from the start tile. "Armed" means the encounter passes at the end of that step. "Fall" means the player reaches B1F at the same coordinates and can walk there.
+
+  | Case | Start and inputs |
+  | --- | --- |
+  | `control` | (7,3): RIGHT (crack), LEFT, RIGHT (fall) |
+  | `walk-`, `run-`, `bike-`, `win-encounter` | (7,3): RIGHT armed (B held for run), run or win, LEFT, RIGHT (fall) |
+  | `held-through-battle` | (8,5): UP, UP armed and held, run, hold LEFT before the field returns, RIGHT (fall) |
+  | `after-ice-encounter` | (7,3): RIGHT, LEFT armed, run, RIGHT (fall) |
+  | `before-ice-encounter` | (8,4): LEFT, UP armed, run, RIGHT, LEFT, RIGHT (fall) |
+  | `turn-encounter` | (7,3): RIGHT, arm, tap UP into the wall, run, LEFT, RIGHT (fall) |
+  | `break-armed-walk`, `-run`, `-bike` | (7,3): RIGHT, LEFT, RIGHT armed: no battle, fall |
+  | `break-held-bike` | (7,9): RIGHT, LEFT, RIGHT held: falls at (8,9) |
+  | `two-walk`, `-run`, `-bike` | (7,9): hold RIGHT to (10,9), last step armed, run: both tiles cracked, LEFT (fall) |
+  | `menu-after-step` | (7,3): RIGHT, START as soon as accepted, open the party, close, LEFT, RIGHT (fall) |
+  | `repel-wore-off` | (7,3): Repel count 1, RIGHT, dismiss the message, LEFT, RIGHT (fall) |
+  | `exit-reentry` | (14,5): RIGHT armed, run; LEFT, UP, LEFT, UP, LEFT down the ladder; LEFT, RIGHT back up: all ice thin, flags clear; RIGHT, DOWN, RIGHT, DOWN, RIGHT, LEFT, RIGHT (fall) |
+  | `save-reload` | (7,3): RIGHT armed, run, save from the START menu on the cracked tile; new mGBA process, Continue, LEFT, RIGHT (fall) |
+  | `save-reload-off` | Same, but LEFT before saving; after Continue, RIGHT (fall) |
+
+  Evidence (2026-12-27, mGBA 0.11.0): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. All 21 cases passed on FireRed 1.1 (`dd5945db9b930750cb39d00c84da8571feebf417`) and on EarthBrown (`517fbe0388911b2f73a5ba6a991c46a2b375dea7`, which also holds other changes in progress in this tree; copy in `build/icefall-test/current/`). The first 20 cases also passed on an earlier EarthBrown build (`7dfea150e9445f61f7bab015c3651744e71383d2`, in `build/icefall-test/prefix/`).
+
+  ```powershell
+  rtk proxy python tests/icefall/run.py
+  ```
+
+  Untested:
+
+  - [ ] Walking the thin tiles at (10,5), (16,9), (8,10), (9,10) and (8,14).
+  - [ ] Egg hatching, field poison, roaming encounters and captures on the ice.
+  - [ ] Saving on B1F after a fall, Quest Log playback, LeafGreen and physical hardware.
+
+  Independent Codex review verified the ROM hashes and completion logs for all 62 archived cases. A focused rerun passed 13 cases across the three ROMs, including the Bicycle timing, the fall with an encounter armed, held input, and save/reload on and beside the cracked tile. The Bicycle trace shows the task finish the pending crack before the task reset, and the screenshots show the cracked tile on return and the player landing on B1F. Stock FireRed 1.1 matched the repository checksum.
+
+  Reopen if the interruption appears in play. Record the floor, tile, movement mode and what interrupted the step.
+
+- [x] **Four Island Day Care fence** — Recover a player sealed behind the Day Care Man. **Defensive fix reviewed 2026-12-27. No ordinary play was found that reaches the trap.**
+
+  Position: the fenced pen beside the Day Care (rows 6–10, and the tiles (10,11), (10,12), (15,11), (16,11), (15,12), (16,12)) has one way in, the gate tile (16,13). Its other neighbours, (15,13) and (17,13), are fence. The man normally stands on the gate. With `FLAG_PENDING_DAYCARE_EGG` set, a map load moves him one tile south to (16,14) (`FourIsland_EventScript_TrySetDayCareManPos`). A player on (16,13) or in the pen then has him or the fence on every side.
+
+  Trigger: the script moves him without looking at where the player is, so the trap needs a map load with the player on (16,14) or already behind it. Source inspection found no way to do that in play:
+
+  - No warp or heal location in Four Island lands there, and the map has no connections.
+  - An Egg that becomes ready while the player is on the map does not move him, and neither does continuing a save.
+  - With him on (16,14), the gate tile cannot be reached from outside.
+
+  The trapped state was produced only by loading the map with the player on (16,14) through a game function. Stock and pre-fix EarthBrown then let the player walk north, after which every direction out was blocked: 56 tiles explored with button input, none leading south of the gate. Stock and pre-fix saves made there stay trapped. Fly or Teleport should still work from the pen (source inspection, not tested).
+
+  Change (`EARTHBROWN` only): `FreePlayerFromFourIslandDayCare` (`src/overworld.c`) runs after the map's transition script and when a save is continued. If the player is in the pen, or is on (16,13) or (16,14) while the man is stepped forward, he waits at (15,14) until the next map load. Otherwise nothing changes, so he still steps forward for an Egg. No map data, script, save layout, link or Pokémon record changes; the only value written is his existing saved template position.
+
+  Recovery: continuing a save made behind him frees the player at once. The player walks out, and after re-entering the map the man is back on (16,14) or (16,13) as usual.
+
+  Evidence (2026-12-27, mGBA 0.11.0, `tests/daycarefence/run.py`): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. Other sessions were editing the tree, so the comparison builds came from one private snapshot: pre-fix EarthBrown `31978adbaa5c8b0aca96e5ca4bcc8c6bb7f2fde0`, and fixed `97efccc3427897957257608989de2cedb9098cd6`, which differs only by this change. FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`. The suite passed 22 of 22 with the snapshot pair, and again with the main-tree build `517fbe0388911b2f73a5ba6a991c46a2b375dea7`, which also holds other pending changes.
+
+  ```powershell
+  rtk proxy python tests/daycarefence/run.py --stock build/daycarefence-test/stock/pokefirered_rev1 --fixed build/daycarefence-test/main/pokeearthbrown
+  ```
+
+  Each build started a new game with no save file, deposited a Ditto and a Rattata through the Day Care woman, produced the Egg by walking and saved from the Start menu. Game functions only set up the party, reached Four Island and loaded the forced positions.
+
+  | Check | FireRed 1.1 (control) and pre-fix | Fixed EarthBrown |
+  | --- | --- | --- |
+  | Egg ready, map reloaded: push at him from three sides, try the fence | All blocked, gate and pen unreachable | Same |
+  | Take the Egg, check on the two Pokémon, withdraw one, re-enter by the Day Care and Pokémon Center doors | Normal; he returns to (16,13) | Same |
+  | Save in front of him before he moves, continue | He stays on (16,13) | Same, also from stock and pre-fix saves |
+  | Map loaded with the player on (16,14) | Trapped behind him | He waits at (15,14); player walks out |
+  | Save made behind him, continued | Still trapped | Freed, from stock, pre-fix and fixed saves; save and reload again normal |
+  | Map load on each of 91 walkable tiles around the fence, with and without an Egg | He never moves aside | Aside on the 55 pen tiles; with an Egg also on (16,13) and (16,14) |
+
+  Every continue in these runs played the Quest Log recap first (`CB2_EnterFieldFromQuestLog`). A continue with no recap (`CB2_ContinueSavedGame`) makes the same call (source inspection only).
+
+  Untested:
+
+  - [ ] A continue with no Quest Log recap.
+  - [ ] Fly or Teleport out of the pen.
+  - [ ] Physical hardware, link play and Pal Park.
+
+  `run.py` swaps the autorun entry in mGBA's `qt.ini`; when another test is running, pass `--mgba` a private copy of the mGBA folder. The other regression suites were outside this focused run.
+
+  Independent Codex review verified the ROM hashes and rechecked all 44 archived results from the two completed runs. Fresh mGBA checks covered Egg generation and normal Day Care visits on all three ROMs. Stock reproduced the forced trap. The archived main-tree build passed fresh checks for the forced map load and for continuing a trapped stock save, with the player walking out in both cases. Both Continue paths reach the guard by source inspection. FireRed 1.1 matched the repository checksum.
+
+- [x] **Fishing-area lookup bounds** — Use the 10-slot fishing table bound for the Pokédex Area screen. **Reviewed 2026-12-27.**
+
+  Table and bound: `IsSpeciesOnMap` (`src/wild_pokemon_area.c`) scans `fishingMonsInfo->wildPokemon` (the `<map>_FishingMons[]` arrays generated from `wild_encounters.json`) with `LAND_WILD_COUNT` (12). The arrays hold `FISH_WILD_COUNT` (10) slots. One array serves all rods (old 0–1, good 2–4, super 5–9), so the Pokédex has a single lookup for them.
+
+  Why no species or location is affected: the template emits each array directly before its `FishingMonsInfo` struct. Slot 10's species is that struct's zero padding (`SPECIES_NONE`). Slot 11's is the upper half of the array's own ROM pointer (`0x083C`, not a species). All 50 fishing headers were read from stock FireRed 1.0 and 1.1 and from EarthBrown before and after the change: every one is adjacent and reads `0x0000` and `0x083C`. So the requested retail reproduction does not exist. LeafGreen uses the same template but was not built.
+
+  Change (`EARTHBROWN` only): the existing `BUGFIX` branch, which passes `FISH_WILD_COUNT`, now also applies to EarthBrown. No data, save, link or Pokémon record changes. Header order, markers, Sevii unlock checks and the absence of deduplication are unchanged (a species gets one marker per matching map, so IDs repeat).
+
+  Evidence (mGBA 0.11.0, `tests/fishingarea/`): `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. Other sessions were editing this tree, so the two EarthBrown ROMs were built from one private copy of it (including their unreviewed changes), differing only in this guard. They differ in one byte: the fishing scan count at `0x0813d32c`, 12 → 10. SHA-1: before `57711e8161ab0c4b3173560be04e6ab019a3f8d7`, fixed `277dfd2622a39be9e5b8a5de0e640c94649faa37`, FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`. All 54 cases passed.
+
+  ```powershell
+  rtk proxy python tests/fishingarea/run.py --mgba build/fishingarea-test/mgba/mGBA.exe --roms pokefirered_rev1 build/fishingarea-test/prefix/pokeearthbrown build/fishingarea-test/fixed/pokeearthbrown
+  ```
+
+  `build/fishingarea-test/mgba/` is a private copy of `C:\mGBA-0.11.0`, so that concurrent harnesses do not share `qt.ini`. Each run starts a new game with no save file. Setup calls game functions to set Pokédex entries and flags; the start menu, Pokédex and Area screen use button presses. Expected areas are derived in Python from `wild_encounters.json`, the map JSON and the C area tables. Each case checks the area IDs passed to `GetAreaMarkerSubsprite`, the marker positions in memory, the scanned slot count, and the same result after closing and reopening the screen. Results and screenshots are under `build/fishingarea-test/`.
+
+  Area IDs, identical on all three ROMs. "Locked" is a new game; "Sevii" sets all seven island flags.
+
+  | Species (case) | Locked | Sevii |
+  | --- | --- | --- |
+  | `DRAGONAIR` (slot 9, the last) | 44 ×4 (Safari Zone) | same |
+  | `MAGIKARP` (slot 0, the first) | 30 markers | 50 markers |
+  | `KRABBY` (good rod) | 17 markers | same |
+  | `SHELLDER` (super rod) | 6, 1, 6, 9 | 6, 74, 1, 6, 9, 48, 52 |
+  | `QWILFISH` (Sevii only) | none | 60–66, 68, 71 |
+  | `PIDGEY` (land control) | 13 markers | 16 markers |
+  | `TENTACOOL` (surf control) | 15 markers | 30 markers |
+  | `BULBASAUR` (no location) | none, Area Unknown | same |
+
+  Maximum slots passed to the lookup: 12 on FireRed 1.1 and pre-fix EarthBrown, 10 on the fixed build. A match can end the search earlier.
+
+  Synthetic check, **not retail data**: a copy of each ROM has slot 10 of Pallet Town's array (the struct padding) set to Bulbasaur. FireRed 1.1 and pre-fix EarthBrown then mark Pallet Town (area 1); the fixed build shows Area Unknown. Magikarp is unchanged on all three.
+
+  Untested: physical hardware. Link play and Pal Park were not run; this code only draws the Pokédex map.
+
+  Independent Codex review walked all 50 fishing headers per ROM in FireRed 1.0, FireRed 1.1 and the EarthBrown comparison pair. Both extra reads were outside the supported species values in those builds, so ordinary encounter data showed no incorrect marker. The EarthBrown ROMs differ by one byte at the lookup bound, and stock FireRed 1.1 matched the repository checksum. Fresh mGBA runs passed all 54 checks across the three ROMs, including closing and reopening the Area screen and the deliberately modified Bulbasaur test.
+
+- [x] **Foresight AI** — Score Foresight using the target's typing and evasion. **Reviewed 2026-12-27.**
+
+  **Incorrect operands.** `AI_CV_Foresight` (`data/battle_ai_scripts.s`) should read the target: Foresight lets Normal and Fighting moves hit a Ghost, and makes accuracy ignore the target's evasion. It read the AI's own state in all three places: `get_user_type1`, `get_user_type2` and `if_stat_level_more_than AI_USER, STAT_EVASION, 8`.
+
+  **Fix.** Under `EARTHBROWN` the three reads use the target. Thresholds, scores, rolls, the `AI_CBM_Foresight` check (which already read the target), tie-breaking and move execution are unchanged. The `.ifdef` needs the Makefile's `--defsym EARTHBROWN=1`, added with the Facade fix. A pre-fix build of the same sources differs from the fixed ROM in exactly three bytes: `0x081DBA14` `01`→`00`, `0x081DBA1C` `03`→`02`, `0x081DBA24` `01`→`00`.
+
+  **Link play.** No link mode reaches this rule: only `InitSinglePlayerBtlControllers` installs the AI controller, so no separate retail path is needed. Single-player AI battles do change, including their RNG use: the rule's zero to two rolls now depend on the target.
+
+  **Expected score.** From 100: −2 unless the battler read is a Ghost or has evasion above stage 8. Otherwise +2 if the roll is 80 or more (a Ghost needs two such rolls), else no change. An already identified target takes a further −10.
+
+  **Regression.** `tests/foresight/run.py` fights a real trainer battle per case, with AI flags 7 (`CHECK_BAD_MOVE`, `CHECK_VIABILITY`, `TRY_TO_FAINT`). The foes are level 30 Raticate (Gastly in one case) with Tackle, Foresight and Splash; the player has level 50 Snorlax (Haunter in one case) with Splash and Double Team. Youngster Ben is used for singles, the Twins for doubles. Controlled rolls: the doubles target, Foresight's rolls (200, or 0 in the low-roll cases), tie-break to the first best move, accurate, no critical hit, full damage. It records the operand and battler each command reads, the three scores before final selection, and the move run. Injected cases write types, evasion and the identified flag as the AI starts to decide.
+
+  | Case (state set) | Foresight, stock 1.1 and pre-fix | Foresight, fixed |
+  | --- | --- | --- |
+  | none | 98 | 98 |
+  | target Ghost (type 1 or 2), or target evasion 9 | **98** | 102, chosen |
+  | same, low roll | **98** | 100 |
+  | target evasion 8 | 98 | 98 |
+  | user Ghost (type 1 or 2), or user evasion 9 (control) | **102, chosen** | 98 |
+  | user evasion 8 | 98 | 98 |
+  | user and target Ghost | 102 | 102 |
+  | target identified, not a Ghost | 88 | 88 |
+  | target identified Ghost | **88** | 92 |
+
+  Bold scores disagree with the move's effect. The unrelated moves scored the same on all three ROMs: Splash 100, Tackle 100 (90 against an unidentified Ghost). Foresight was also chosen when it tied Splash at 100.
+
+  Doubles (eight cases, both AI battlers): the fixed build followed the Ghost type or evasion of whichever player battler that AI picked, on either flank, and ignored the partner's. Stock and pre-fix followed each AI battler's own state.
+
+  Without any injection:
+
+  | Case | Stock 1.1 and pre-fix | Fixed |
+  | --- | --- | --- |
+  | Player Haunter, two turns | 98 both turns; Splash; player HP 111, 111 | 102, then 92; Foresight, then Tackle hits (HP 111 → 95) |
+  | Player uses Double Team three times, five turns | 98 every turn | 98, 98, 98, then 102 at stage 9 (Foresight runs), then 92 |
+  | AI Gastly against Snorlax | 102; Foresight runs | 98; Tackle |
+
+  Whenever Foresight ran against an unidentified target, the "identified" message appeared and the target's flag was set.
+
+  Results (2026-12-27, mGBA 0.11.0): `rtk make earthbrown` passed (15,403,808 bytes linked) and `rtk make compare_firered_rev1` reported `OK`. All 25 cases met expectations on each ROM, both on the matched pair and again with the current tree's EarthBrown build; for stock and pre-fix that means showing the old behavior. Judged as the fixed build, the pre-fix ROM failed all three cases tried. SHA-1: FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`; pre-fix `31978adbaa5c8b0aca96e5ca4bcc8c6bb7f2fde0`; matched fixed `f495083e333f3ee616d737dde9d4e2d39a162952`; current tree `277dfd2622a39be9e5b8a5de0e640c94649faa37`.
+
+  Commands (PowerShell, MSYS2 on `PATH`):
+
+  ```powershell
+  rtk make earthbrown
+  rtk make compare_firered_rev1
+  rtk proxy python tests/foresight/run.py
+  ```
+
+  The matched pair was built from a private copy of the source tree, and mGBA runs from private copies of its folder, because other work was building and testing here. Both builds included the other in-progress changes present on 2026-12-27. The runner looks for the pre-fix ROM in `build/foresight-test/prefix/`.
+
+  Untested:
+
+  - [ ] Physical hardware.
+  - [ ] Trainer Tower, e-Reader and Battle Tower battles, which force these same AI flags.
+  - [ ] Two-console link play. The changed script is not used there.
+  - [ ] Pal Park. No save or Pokémon data changes.
+  - [ ] Other regression suites.
+
+  Independent Codex review verified the three changed operand bytes and stock FireRed 1.1's checksum. All 30 fresh mGBA runs passed on the matched ROMs, including both type reads, evasion, doubles target selection and the Haunter battle. The saved stock and pre-fix logs each passed all 25 checks. The deliberate negative run had replaced three fixed-case logs with pre-fix results that correctly failed the fixed expectations. Fresh runs of those three cases on the recorded fixed build passed, alongside its 22 verified archived cases. The assembler's `EARTHBROWN` symbol is required for this fix.
+
+- [x] **Facade AI** — Score Facade using the user's status. **Reviewed 2026-12-27.**
+
+  **Incorrect check.** `AI_CV_Facade` (`data/battle_ai_scripts.s`) read `AI_TARGET`'s status. The move doubles on the *user's* status: `BattleScript_EffectFacade` uses `jumpifstatus BS_ATTACKER`. Both use the same mask (poison, toxic, burn, paralysis), so only the battler was wrong.
+
+  **Fix.** Under `EARTHBROWN` the rule reads `AI_USER`. The Makefile now passes `--defsym EARTHBROWN=1` to the assembler, because `data/*.s` does not get `CPPFLAGS`. Damage, other score rules, tie-breaking and link code are unchanged; link battles do not run the trainer AI. A pre-fix build of the same sources differs from the fixed ROM by one byte (offset `0x1DBDA1`, `00` to `01`).
+
+  **Regression.** `tests/facade/run.py` plays one trainer battle per ROM, one case per turn, with the decision made through `BattleAI_ChooseMoveOrAction`. The foe is a level 40 Zigzagoon with Facade and Mega Kick, against a level 50 Lapras using Splash. Statuses, move order and AI flags are written as the decision starts, and HP and PP are restored. Controlled rolls: simulated damage 100%, chosen tie-break index, no critical hit, full damage, accurate, no full paralysis or thaw. Each of 16 status pairs runs three ways:
+
+  | Mode | AI flags | Moves | Ties go to |
+  | --- | --- | --- | --- |
+  | `viability` | 2 (`CHECK_VIABILITY`) | Mega Kick, Facade | Mega Kick, so Facade is chosen only when its point decides |
+  | `full` | 7 (ordinary trainer flags) | Facade, Mega Kick | Facade |
+  | `exec` | 2 | Mega Kick, Facade | Facade, so it always runs |
+
+  Facade's score in `viability` / `full` (Mega Kick scored 100 in every case):
+
+  | User / target | Stock 1.1 and pre-fix | Fixed | Damage multiplier if Facade runs |
+  | --- | --- | --- | --- |
+  | healthy / healthy | 100 / 99 | 100 / 99 | 1 |
+  | healthy / poison, burn, paralysis, toxic | **101 / 100** | 100 / 99 | 1 |
+  | poison, burn, paralysis, toxic / healthy | **100 / 99** | 101 / 100 | 2 |
+  | poison / sleep, burn / freeze, paralysis / sleep | **100 / 99** | 101 / 100 | 2 |
+  | sleep, freeze / healthy | 100 / 99 | 100 / 99 | move does not run |
+  | sleep / burn, freeze / paralysis | **101 / 100** | 100 / 99 | move does not run |
+
+  Bold scores disagree with the move's condition. Where Facade scored 101 (`viability`) or at least 100 (`full`) the trainer chose it; otherwise it chose Mega Kick. Sleep and freeze are scoring controls only: the AI still picks a move, which then does not execute. All 48 cases met expectations on each of the three ROMs; for stock and pre-fix that means showing the old behavior.
+
+  Commands (PowerShell, MSYS2 on `PATH`):
+
+  ```powershell
+  rtk make earthbrown
+  rtk make compare_firered_rev1
+  rtk proxy python tests/facade/run.py
+  ```
+
+  Both builds and the run used a private copy of the source tree and of mGBA, because other work was building and testing in this folder. That copy included the other in-progress changes present on 2026-12-27. `compare_firered_rev1` passed; EarthBrown linked 15,403,808 bytes. SHA-1: fixed `f495083e…`, pre-fix `aab8adf7…`.
+
+  Untested:
+
+  - [ ] Physical hardware.
+  - [ ] Double battles, and battle types that force their own AI flags (Trainer Tower, e-Reader, Battle Tower).
+  - [ ] Two-console link play. The changed script is not used there.
+  - [ ] Other regression suites.
+
+  Seen during testing, not changed: AI damage estimates leave out Facade's doubling, so `TRY_TO_FAINT` still treats it as a 70-power move.
+
+  Independent Codex review reran the full matrix on the archived ROM and ELF pairs with private mGBA settings. All 48 cases passed on each ROM. Both controls failed 39 cases when judged against the corrected behavior. The EarthBrown ROMs differ by a single battler operand byte, and the stock ROM matches `firered_rev1.sha1`. The review used the archived builds because other sessions had been rebuilding the shared checkout.
+
+- [x] **Weather AI** — Clear the AI's weather result in clear conditions and account for weather suppression when scoring the healing moves. **Reviewed 2026-12-27.**
+
+  **Cause.** `Cmd_get_weather` (`src/battle_ai_script_commands.c`) stores a result only when a weather is set. In clear weather, the next `if_equal` reads whatever an earlier command left behind. That is usually the *target's* Ability, fetched by `CHECK_BAD_MOVE`: Stench (1) reads as rain, Drizzle (2) as sandstorm, Speed Boost (3) as hail, and no Ability (0) would read as sun. In the Rain Dance rule, a slower user's own Ability is left there instead. Separately, the healing rules ignore Cloud Nine and Air Lock, which the moves obey.
+
+  **Battler operands.** No rule names the wrong battler. Rain Dance reads the user's speed, HP and Ability (the AI reads its own Ability from the battler, without guessing); Sunny Day and Hail read the user's HP; healing reads the user's HP and the target's speed. The dependence on the target came only from the leftover value.
+
+  **Fix** (`EARTHBROWN` only, C only). `get_weather` starts from a "no weather" result. For Morning Sun, Synthesis and Moonlight it also returns that when `WEATHER_HAS_EFFECT` is false. No script, move mechanic, tie resolution, save or Pokémon data changes.
+
+  **Rules compared with the engine.**
+
+  | Rule | Move behavior | Error |
+  | --- | --- | --- |
+  | Bad-move −8: Rain Dance, Sunny Day, Sandstorm, Hail | fails if that weather is set, Cloud Nine or not | clear weather only |
+  | +1 to replace another weather: Rain Dance, Sunny Day, Hail | sets the new weather | clear weather only |
+  | −2: Morning Sun, Synthesis, Moonlight | heals 1/2 if clear or suppressed, 2/3 in sun, else 1/4 | clear weather and suppression |
+  | Semi-invulnerable weather typing | — | never ran; see **Move-history AI** below |
+
+  **Link play.** No link battle runs these scripts: only `OpponentHandleChooseMove` uses them, and only `InitSinglePlayerBtlControllers` installs that controller. No separate retail path is needed. Trainer Tower, Battle Tower and e-Reader battles use the same AI and do change.
+
+  **Regression.** `tests/weatherai/run.py` with `weather_ai_test.lua`. Each ROM starts a new game with no save file. Setup calls game functions and patches a trainer's table entry in the emulator's copy of the ROM: AI flags 7 (`CHECK_BAD_MOVE`, `CHECK_VIABILITY`, `TRY_TO_FAINT`), no items. Singles is player battler 0 against AI battler 1 (Youngster Ben); doubles is 0 and 2 against 1 and 3 (the Twins).
+
+  - Fixture rows load one savestate taken before the AI decides, write weather, species, Ability, types, HP, speed and moves as `BattleAI_SetupAIData` is entered, and read the scores of the normal decision.
+  - `engine-*` rows let the turn play out to check the move itself.
+  - The turn session writes no battle state: the player changes the weather with its own moves over eight turns.
+  - Controlled rolls: the doubles target; the species guess for a two-Ability target; `if_random_less_than` never taken (255); ties go to the lowest move slot.
+
+  Every row holds the candidate and Splash. Splash scored 100 on every ROM. The log also records what `get_weather` returned; on the fixed build it matched the current weather, or "none" when clear or suppressed for healing.
+
+  **Differences.** Candidate score; a bold score disagrees with the move. "Chosen" means the AI picked the candidate over Splash.
+
+  | Case (target unless noted) | Stock 1.1 and pre-fix | Fixed (expected and observed) |
+  | --- | --- | --- |
+  | Clear, Hail vs Ninjask | **92** | 100, chosen |
+  | Clear, Hail vs Grimer (Stench) | **101, chosen** | 100 |
+  | Clear, Sunny Day vs Ninjask or Grimer | **101, chosen** | 100 |
+  | Clear, Rain Dance vs Grimer | **92** | 100, chosen |
+  | Clear, Rain Dance vs Ninjask | **101, chosen** | 100 |
+  | Clear, Rain Dance, slower Speed Boost *user* vs Snorlax | **101, chosen** | 100 |
+  | Clear, Sandstorm vs Kyogre (Drizzle; state only reachable by writing it) | **92** | 100, chosen |
+  | Clear, Moonlight vs Ninjask, Grimer or Kyogre; Morning Sun vs Ninjask | **100** | 102, chosen |
+  | Same, user at full HP | **95** | 97 |
+  | Same, user faster | **90** | 92 |
+  | Rain or hail, Moonlight, target Cloud Nine or Air Lock | **100** | 102, chosen |
+  | Sand, Moonlight, *user* Cloud Nine | **100** | 102, chosen |
+  | Rain, Synthesis, target Air Lock | **100** | 102, chosen |
+
+  **Controls**, identical on all three ROMs:
+
+  | Case | Score |
+  | --- | --- |
+  | Clear vs Snorlax (no matching Ability) | weather moves 100, healing 102 |
+  | Clear, Hail or Rain Dance vs Grimer guessed Sticky Hold | 100 |
+  | Weather move already set (including downpour, Drizzle, Drought and Sand Stream values), with or without Cloud Nine or Air Lock | 92 |
+  | Hail, Sunny Day or Rain Dance under a different weather; Sandstorm in rain | 101; 100 |
+  | Healing in rain, sand or hail; in sun, also with Cloud Nine | 100; 102 |
+  | Rain Dance, user faster: Swift Swim, Rain Dish, Speed Boost | 100, 101, 100 |
+  | Rain Dance, user slower: Water Veil, Swift Swim | 100, 101 |
+  | Clear, Hail, Sunny Day or Rain Dance at 30% HP | 99 |
+
+  **Turns** (AI Jolteon, player Grimer; Moonlight score at clear, rain, sun, four turns of sand, clear again after it expired). Stock and pre-fix: 95, 95, 97, 90, 90, 90, 90, 90. Fixed: **97**, 95, 97, 90, 90, 90, 90, **92**. The sand and final scores are lower because the user had taken sand damage.
+
+  **Doubles** (both AI battlers in every row). Clear Hail scored 92 on stock and pre-fix when the AI's chosen target was a Ninjask and 100 when it was the Snorlax beside it; fixed scored 100 either way. Clear Moonlight vs the Ninjask scored 100, fixed 102. With Cloud Nine on the AI's own partner in rain, both battlers scored 100, fixed 102. Each battler's Rain Dance followed its own Ability on all ROMs.
+
+  **Engine checks**, identical on all three: Moonlight from 66 of 220 HP ended at 176 clear, 121 rain, 212 sun, 108 sand or hail (after 13 weather damage), and 176 in rain with Cloud Nine or hail with Air Lock. Rain Dance and Sunny Day failed on their own weather despite suppression.
+
+  **Evidence** (mGBA 0.11.0): `rtk make earthbrown` passed (15,403,808 bytes linked) and `rtk make compare_firered_rev1` reported `OK`. All 104 rows passed on each of the three ROMs; for stock and pre-fix that means showing the old scores. Other sessions were editing this tree, so the final pair was built from one private copy of it, differing only in this fix (the fixed ROM is byte-identical to the live build). Both include the other unreviewed changes then present. SHA-1: FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`, pre-fix `1d6a0babf28a3749a93d3891bb846d4838526fb1`, fixed `517fbe0388911b2f73a5ba6a991c46a2b375dea7`. An earlier run against a pre-fix build of the tree before the fix (`5cc2b7f410b10fc905e212545367dc8c043aaf6a`, in `build/weatherai-test/prefix/`) gave the same results.
+
+  ```powershell
+  rtk make earthbrown
+  rtk make compare_firered_rev1
+  rtk proxy python tests/weatherai/run.py
+  ```
+
+  The Move-history AI change below later updated the Fly scoring rows. The harness now has 106 rows. The weather-only `matched/fixed` ROM is expected to retain stock Fly scores.
+
+  The harness runs a private copy of mGBA under `build/weatherai-test/`, so concurrent harnesses do not share `qt.ini`.
+
+  Remaining gaps:
+
+  - [x] Semi-invulnerable typing was swapped but unreachable. Fixed with the move-history checks; see **Move-history AI** below.
+  - [ ] Not treated as this bug: under Cloud Nine or Air Lock, replacing one weather with another still scores +1. By source inspection, a Rain Dish user still gets +1 for Rain Dance while it is raining (net 93), and no rule considers Sand Veil, or Dig and Dive avoiding weather damage.
+  - [ ] Trainer Tower, Battle Tower and e-Reader battles.
+  - [ ] Physical hardware, two-console link play and Pal Park.
+  - [ ] Other regression suites.
+
+  Independent Codex review ran all 106 rows on the archived weather-only build with stock Fly expectations. All passed. The complete current matrix also passed 106 of 106 each on stock FireRed 1.1, the matched weather pre-fix build, and the build with both fixes. The stock ROM matched `firered_rev1.sha1`.
+
+- [x] **Move-history AI** — Use observed moves and guard the AI's move effect, power and type lookups. **Reviewed 2026-12-27.**
+
+  **Cause.** Without `BUGFIX`, for `AI_TARGET`, `Cmd_if_has_move_with_effect` always jumps and `Cmd_if_doesnt_have_move_with_effect` never does, whatever the player has used. The record they should read also fills with repeats (one entry per decision, eight slots, so an eight-turn run of one move leaves no room for Protect), stores `MOVE_UNAVAILABLE` (0xFFFF, past the end of `gBattleMoves`) and survives switches, so a replacement inherits its predecessor's moves.
+
+  **Fix** (`EARTHBROWN` only).
+
+  - Both commands test the recorded moves and branch on the result.
+  - The record holds each move once, skips `MOVE_UNAVAILABLE`, and is cleared when the AI finds another party slot in that battle position. `struct BattleHistory` gains two bytes in what was padding; it stays 0x30 bytes, lives in battle heap memory and is never saved. The AI still does not read the player's unused moves.
+  - `AI_CV_Sleep` checks `AI_USER`, not `AI_TARGET`, for Dream Eater and Nightmare: they are the moves that exploit the target's sleep.
+  - `AI_CV_SemiInvulnerable`, now reachable, has its hail (Ice) and sandstorm (Rock, Ground, Steel) type checks swapped back, and `get_weather` reports no weather for it under Cloud Nine or Air Lock.
+  - `get_move_effect_from_result` treats a result of `MOVES_COUNT` or more as `MOVE_NONE`. The history fix made Fly and Dig reach it with `MOVE_UNAVAILABLE` (`0xFFFF`) as the target's last move. The check is in the command, so its other script callers get it too.
+  - `get_move_type_from_result` and `get_move_power_from_result` do the same. The Defense-raising, Sp. Def-raising, Disable, Counter and Mirror Coat rules pass them the target's last move. Stock reads past the table there too and is left as it is.
+
+  **Scripts that use the checks.** `AI_TARGET` forms: Sleep, healing, Rest, Protect, charge-up moves, semi-invulnerable moves and Snatch. The only `AI_USER` use (Toxic) already worked.
+
+  **Differences** (candidate score beside Splash, which stayed at 100). Scores depending on a random branch give the value every `if_random_less_than` saw; otherwise 255, so none was taken.
+
+  | Case | Stock 1.1 and pre-fix | Fixed (expected and observed) |
+  | --- | --- | --- |
+  | Razor Wind, Skull Bash or Sky Attack; no Protect seen (also: only Endure seen, or Protect known but never used) | 98 | 100 |
+  | Razor Wind at 30% HP, nothing seen | 98 | 99 |
+  | Fly or Dig, nothing seen; user not outsped | 99; 99 | 100; 101 |
+  | Sing with no Dream Eater or Nightmare (also with the *target* known to have one) | 101 | 100 |
+  | Recover, no Snatch seen (roll 50) | 100 | 102 |
+  | Rest, no Snatch seen (roll 20) | 100 | 103 |
+  | Protect, no healing or Defense Curl seen | 100 | 102 |
+  | Snatch at a low-HP, faster target, nothing seen (roll 200; 255) | 102; 102 | 98; 101 |
+
+  **Controls**, identical on all three ROMs: charge-up 98, Fly 99, Recover 100 (roll 50) and Rest 100 (roll 20) once Protect, Detect or Snatch is seen; Protect 100 and Snatch 102 once Recover or Defense Curl is seen; Sing 101 when the user knows Dream Eater or Nightmare.
+
+  These change how often the EarthBrown AI picks these moves: Protect, charge-up moves, Fly and Dig more; Snatch and unsupported sleep moves less.
+
+  **Regression.** `tests/movehistoryai/run.py`, using the weather harness and its mGBA script (same new-game setup, AI flags 7, doubles target and tie rolls).
+
+  - Fixture rows write the record, the target's last move, its party index or the user's first-turn flag as `BattleAI_SetupAIData` is entered. The game's recorder and scripts then run. They also cover an older move, repeats, `MOVE_UNAVAILABLE`, a full record and a switch.
+  - Doubles rows give each player position its own record; both AI battlers read the one for their target.
+  - The turn session writes no battle state. The player uses Splash for eight turns, then Protect, switches, and attacks. Stock and pre-fix scored Razor Wind 98 on all 13 decisions, with their record full of Splash before Protect was used. Fixed scored 100 for nine decisions, 98 for the two after Protect, and 100 again against the new Pokémon.
+  - `tests/weatherai/run.py` now covers Fly in clear, hail and sandstorm by type, under Cloud Nine and Air Lock, and in doubles: fixed scores 100 or 101, stock and pre-fix 99.
+
+  **Link play.** As for Weather AI above, no link battle runs these scripts or the recorder. Trainer Tower, Battle Tower and e-Reader battles use the same AI and do change.
+
+  **Evidence before the lookup guard** (mGBA 0.11.0): `rtk make earthbrown` passed (15,403,808 bytes linked, the same as pre-fix) and `rtk make compare_firered_rev1` reported `OK`. `tests/movehistoryai/run.py` passed 57 of 57 rows and `tests/weatherai/run.py` 106 of 106 on each of the three ROMs; for stock and pre-fix that means showing the old scores. The move-history pre-fix ROM was built from a private copy of the tree taken before the edits; the fixed ROM built there is byte-identical to the live build. SHA-1: FireRed 1.1 `dd5945db9b930750cb39d00c84da8571feebf417`, pre-fix `517fbe0388911b2f73a5ba6a991c46a2b375dea7`, fixed `306481c922d97787cd177df7c346ddea3fbcf495`. The weather run used its older pre-fix ROM, `5cc2b7f410b10fc905e212545367dc8c043aaf6a`.
+
+  Independent Codex review reran all 57 move-history rows on each archived ROM. All passed their build-specific expectations. The pre-fix ROM failed 37 rows when judged against the corrected behavior. Both EarthBrown ELFs allocate `0x30` bytes for `BattleHistory`, and the stock ROM matches `firered_rev1.sha1`.
+
+  ```powershell
+  rtk make earthbrown
+  rtk make compare_firered_rev1
+  rtk proxy python tests/movehistoryai/run.py
+  rtk proxy python tests/weatherai/run.py
+  ```
+
+  **Lookup guard** (mGBA 0.11.0). Six added rows cover Fly and Dig with clear weather, a faster AI user and no Protect or Detect seen. Each asserts the move ID entering the lookup, the effect leaving it and a script advance of one byte. An unguarded out-of-range read lands in map data, so for the duration of that lookup the test writes `0xEE` over the byte it would read. The unpoisoned byte was 153 on both the pre-guard and guarded builds, so the pre-guard build returns a wrong effect without the marker too.
+
+  Results are the same for Fly and Dig: candidate score, then the lookup.
+
+  | Target's last move | Stock 1.1 and history pre-fix | Pre-guard | Guarded |
+  | --- | --- | --- | --- |
+  | `MOVE_UNAVAILABLE` | 99; not reached | 101; `0xFFFF` gives 238 (the marker), **fails** | 101; `0xFFFF` gives 0 (`EFFECT_HIT`, as for `MOVE_NONE`) |
+  | `MOVE_NONE` | 99; not reached | 101; gives 0 | 101; gives 0 |
+  | `MOVE_LOCK_ON` | 99; not reached | 100; gives 94 (`EFFECT_LOCK_ON`) | 100; gives 94 |
+
+  | ROM | SHA-1 | Move history | Weather |
+  | --- | --- | --- | --- |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` | 63/63 | 106/106 |
+  | History pre-fix | `517fbe0388911b2f73a5ba6a991c46a2b375dea7` | 63/63 | not run |
+  | Weather pre-fix | `5cc2b7f410b10fc905e212545367dc8c043aaf6a` | not run | 106/106 |
+  | Pre-guard, judged as fixed | `306481c922d97787cd177df7c346ddea3fbcf495` | 61/63: `fly-last-unavailable` and `dig-last-unavailable` fail | not run |
+  | Guarded | `45c762e3a16a82995242c856733da752ef3bdf59` | 63/63 | 106/106 |
+
+  The failing assertion for Fly is `lookups [(1, 19, 65535, 238, 1)], wanted [(1, 19, 65535, 0, 1)]` (battler, candidate, move in, effect out, script advance). Dig's is the same with candidate 91. `rtk make earthbrown` passed (15,403,808 bytes linked, unchanged) and `rtk make compare_firered_rev1` reported `OK`. The pre-guard and guarded ROM and ELF pairs are under `build/movehistoryai-test/matched/`; between those builds the only source file changed was `src/battle_ai_script_commands.c`.
+
+  The last command below was that guard's pre-guard control, which failed exactly its two rows at the time.
+
+  ```powershell
+  rtk proxy python tests/movehistoryai/run.py --fixed build/movehistoryai-test/matched/preguard/pokeearthbrown
+  ```
+
+  **Type and power lookup guard** (mGBA 0.11.0). Every one of these rules looks up the power of the target's last move first. The rules with a type lookup reach it only if power is nonzero. Twenty-three added rows cover all five rules. They assert the move ID entering each lookup, the value leaving it and a script advance of one byte, using the same `0xEE` marker for out-of-range reads. In the archived pre-guard ROM, the original bytes at those positions were 6 for power and 153 for type.
+
+  Candidate score after `MOVE_UNAVAILABLE`; Splash is 100. Stock, history pre-fix and pre-guard score alike.
+
+  | Rule (candidate) | Unguarded | Guarded (same as `MOVE_NONE`) |
+  | --- | --- | --- |
+  | Defense-raising (Harden, half HP, roll 0) | 98 | 100 |
+  | Sp. Def-raising (Amnesia, half HP, roll 0) | 100 | 100 |
+  | Disable | 101 | 99 |
+  | Counter | 99 | 100 |
+  | Mirror Coat (roll 0) | 99 | 100 |
+
+  Pound and Surf controls give their own power and type (40 and Normal, 95 and Water) and unchanged scores on every ROM.
+
+  Once power is guarded, the scripts stop before the type lookup for an unavailable move. To test the type check itself, four `-typeswap` rows write `MOVE_UNAVAILABLE` into the target's last move between the two lookups. The game cannot do that.
+
+  | ROM | SHA-1 | Move history | Weather |
+  | --- | --- | --- | --- |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` | 86/86 | 106/106 |
+  | History pre-fix | `517fbe0388911b2f73a5ba6a991c46a2b375dea7` | 86/86 | not run |
+  | Weather pre-fix | `5cc2b7f410b10fc905e212545367dc8c043aaf6a` | not run | 106/106 |
+  | Pre-guard (effect check only), judged as fixed | `45c762e3a16a82995242c856733da752ef3bdf59` | 77/86 | not run |
+  | All three lookups guarded | `be33036a2b0e48bee5ad00951121c830e8f0ccea` | 86/86 | 106/106 |
+
+  The nine pre-guard failures are the five `-last-unavailable` rows and the `-typeswap` rows for Defense, Sp. Def, Counter and Mirror Coat. `rtk make earthbrown` passed (15,403,808 bytes linked, unchanged) and `rtk make compare_firered_rev1` reported `OK`. The pairs are `preguard-typepower` and `guarded-typepower` under `build/movehistoryai-test/matched/`; between those builds the only source file changed was `src/battle_ai_script_commands.c`.
+
+  ```powershell
+  rtk proxy python tests/movehistoryai/run.py --fixed build/movehistoryai-test/matched/preguard-typepower/pokeearthbrown
+  ```
+
+  That command is this guard's pre-guard control and is expected to fail those nine rows.
+
+  Independent Codex review verified that all three compiled commands check the full 32-bit result before reading the move table and advance the script once. The guarded ROM (`be33036a…`) passed all 86 move-history cases and all 106 weather cases in fresh mGBA runs with private settings. All six Fly and Dig lookup cases passed. Fresh controls reproduced exactly the two unavailable-move effect failures and the nine power and type failures on their respective pre-guard ROMs. The archived stock and pre-fix matrices also passed their build-specific expectations, and stock matched `firered_rev1.sha1`.
+
+  Remaining gaps:
+
+  - [ ] The record is still partial: a move is seen only when the AI next decides with that position as its target, and a Pokémon that leaves is forgotten once the AI looks at its replacement.
+  - [ ] Not treated as this bug: no rule considers that Dig and Dive users take no weather damage.
+  - [ ] Trainer Tower, Battle Tower and e-Reader battles.
+  - [ ] Physical hardware, two-console link play and Pal Park.
+  - [ ] Other regression suites.
 
 ## Preserved glitches
 

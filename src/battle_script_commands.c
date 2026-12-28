@@ -3338,7 +3338,7 @@ static void Cmd_getexp(void)
                     gBattleMons[2].defense = GetMonData(&gPlayerParty[gBattleStruct->expGetterMonId], MON_DATA_DEF);
                     gBattleMons[2].speed = GetMonData(&gPlayerParty[gBattleStruct->expGetterMonId], MON_DATA_SPEED);
                     // Speed is duplicated again, but Special Defense is missing.
-#ifdef BUGFIX
+#if defined(BUGFIX) || defined(EARTHBROWN)
                     gBattleMons[2].spDefense = GetMonData(&gPlayerParty[gBattleStruct->expGetterMonId], MON_DATA_SPDEF);
 #else
                     gBattleMons[2].speed = GetMonData(&gPlayerParty[gBattleStruct->expGetterMonId], MON_DATA_SPEED);
@@ -4130,6 +4130,13 @@ static void Cmd_moveend(void)
             gBattleScripting.moveendState++;
             break;
         case MOVEEND_IMMUNITY_ABILITIES: // status immunities
+#ifdef EARTHBROWN
+            // A contact Ability leaves its status in MOVE_EFFECT_BYTE. The next hit of a
+            // multi-hit move overwrites it, but after the last hit seteffectwithchance
+            // would read it and could give it to the target. Put back the move's own effect.
+            if (gMultiHitCounter != 0 && !(gBattleTypeFlags & BATTLE_TYPE_LINK))
+                gBattleCommunication[MOVE_EFFECT_BYTE] = gBattleScripting.multihitMoveEffect;
+#endif
             if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, 0, 0, 0, 0))
                 effect = TRUE; // it loops through all battlers, so we increment after its done with all battlers
             else
@@ -5008,6 +5015,9 @@ static void Cmd_switchineffects(void)
         //gDisableStructs[gActiveBattler].truantSwitchInHack = 0; // In pokeemerald, otherwise unused.
 
         if (!AbilityBattleEffects(ABILITYEFFECT_ON_SWITCHIN, gActiveBattler, 0, 0, 0)
+#ifdef EARTHBROWN
+            && !TryCureStatusInScript() // this command runs again after the cure
+#endif
             && !ItemBattleEffects(ITEMEFFECT_ON_SWITCH_IN, gActiveBattler, FALSE))
         {
             gSideStatuses[GetBattlerSide(gActiveBattler)] &= ~SIDE_STATUS_SPIKES_DAMAGED;

@@ -2889,6 +2889,10 @@ static void TryDoEventsBeforeFirstTurn(void)
         return;
     if (AbilityBattleEffects(ABILITYEFFECT_TRACE, 0, 0, 0, 0) != 0)
         return;
+#ifdef EARTHBROWN
+    if (TryCureStatusOnEntry()) // after Trace, so a copied Ability counts
+        return;
+#endif
     // Check all switch in items having effect from the fastest mon to slowest.
     while (gBattleStruct->switchInItemsCounter < gBattlersCount)
     {

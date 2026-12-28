@@ -5,6 +5,9 @@
 #include "item.h"
 #include "random.h"
 #include "battle_ai_script_commands.h"
+#ifdef EARTHBROWN
+#include "battle_util.h"
+#endif
 #include "constants/abilities.h"
 #include "constants/battle_ai.h"
 #include "constants/battle_move_effects.h"
@@ -463,7 +466,35 @@ static void RecordLastUsedMoveByTarget(void)
 {
     s32 i;
 
-#ifndef BUGFIX // Loops to 8 and divides by 2 instead of looping to 4
+#ifdef EARTHBROWN
+    // The history belongs to the Pokemon now in the slot and holds each move once.
+    u8 slot = gBattlerTarget >> 1;
+    u16 *moves = BATTLE_HISTORY->usedMoves[slot].moves;
+    u16 move = gLastMoves[gBattlerTarget];
+
+    if (BATTLE_HISTORY->usedMovesPartyIds[slot] != gBattlerPartyIndexes[gBattlerTarget])
+    {
+        for (i = 0; i < MAX_MON_MOVES * 2; i++)
+            moves[i] = MOVE_NONE;
+        BATTLE_HISTORY->usedMovesPartyIds[slot] = gBattlerPartyIndexes[gBattlerTarget];
+    }
+
+    // MOVE_UNAVAILABLE is not a move, and would be read past the end of gBattleMoves.
+    if (move == MOVE_NONE || move == MOVE_UNAVAILABLE)
+        return;
+
+    for (i = 0; i < MAX_MON_MOVES * 2; i++)
+    {
+        if (moves[i] == move)
+            break;
+
+        if (moves[i] == MOVE_NONE)
+        {
+            moves[i] = move;
+            break;
+        }
+    }
+#elif !defined(BUGFIX) // Loops to 8 and divides by 2 instead of looping to 4
     for (i = 0; i < MAX_MON_MOVES * 2; i++)
     {
         if (BATTLE_HISTORY->usedMoves[gBattlerTarget >> 1].moves[i] == MOVE_NONE)
@@ -1419,12 +1450,37 @@ enum
     WEATHER_TYPE_RAIN,
     WEATHER_TYPE_SANDSTORM,
     WEATHER_TYPE_HAIL,
+#ifdef EARTHBROWN
+    WEATHER_TYPE_NONE, // matches no AI_WEATHER_* value
+#endif
 };
 
 extern u16 gBattleWeather;
 
 static void Cmd_get_weather(void)
 {
+#ifdef EARTHBROWN
+    // Without this, clear weather leaves an earlier command's result, often the
+    // target's Ability, to be read as a weather.
+    AI_THINKING_STRUCT->funcResult = WEATHER_TYPE_NONE;
+
+    // Healing and semi-invulnerable scoring depend on what the weather does,
+    // which Cloud Nine and Air Lock stop. Weather moves still fail when their
+    // weather is set, so their scoring keeps reading it.
+    switch (gBattleMoves[AI_THINKING_STRUCT->moveConsidered].effect)
+    {
+    case EFFECT_MORNING_SUN:
+    case EFFECT_SYNTHESIS:
+    case EFFECT_MOONLIGHT:
+    case EFFECT_SEMI_INVULNERABLE:
+        if (!WEATHER_HAS_EFFECT)
+        {
+            sAIScriptPtr += 1;
+            return;
+        }
+        break;
+    }
+#endif
     if (gBattleWeather & B_WEATHER_RAIN)
         AI_THINKING_STRUCT->funcResult = WEATHER_TYPE_RAIN;
     if (gBattleWeather & B_WEATHER_SANDSTORM)
@@ -1657,6 +1713,22 @@ static void Cmd_if_doesnt_have_move(void)
     }
 }
 
+#ifdef EARTHBROWN
+// Whether the AI has seen the target use a move with this effect.
+static bool8 TargetHasUsedMoveWithEffect(u8 effect)
+{
+    s32 i;
+    const u16 *moves = BATTLE_HISTORY->usedMoves[gBattlerTarget >> 1].moves;
+
+    for (i = 0; i < MAX_MON_MOVES * 2; i++)
+    {
+        if (moves[i] != MOVE_NONE && gBattleMoves[moves[i]].effect == effect)
+            return TRUE;
+    }
+    return FALSE;
+}
+#endif
+
 static void Cmd_if_has_move_with_effect(void)
 {
     s32 i;
@@ -1683,7 +1755,12 @@ static void Cmd_if_has_move_with_effect(void)
     3: never checks i, so the entire check is useless and there's never a jump
     bugs 1 and 3 were fixed in emerald, bug 2 was not
 */
-#ifndef BUGFIX
+#ifdef EARTHBROWN
+        if (TargetHasUsedMoveWithEffect(sAIScriptPtr[2]))
+            sAIScriptPtr = T1_READ_PTR(sAIScriptPtr + 3);
+        else
+            sAIScriptPtr += 7;
+#elif !defined(BUGFIX)
         for (i = 0; i < MAX_MON_MOVES * 2; i++)
         {
             if (gBattleMons[gBattlerAttacker].moves[i] != 0 && gBattleMoves[BATTLE_HISTORY->usedMoves[gBattlerTarget >> 1].moves[i]].effect == sAIScriptPtr[2])
@@ -1724,7 +1801,12 @@ static void Cmd_if_doesnt_have_move_with_effect(void)
         break;
     case AI_TARGET:
     case AI_TARGET_PARTNER:
-#ifndef BUGFIX // Same 3 bugs as last function
+#ifdef EARTHBROWN
+        if (TargetHasUsedMoveWithEffect(sAIScriptPtr[2]))
+            sAIScriptPtr += 7;
+        else
+            sAIScriptPtr = T1_READ_PTR(sAIScriptPtr + 3);
+#elif !defined(BUGFIX) // Same 3 bugs as last function
         for (i = 0; i < MAX_MON_MOVES * 2; i++)
         {
             if (BATTLE_HISTORY->usedMoves[gBattlerTarget >> 1].moves[i] != 0 && gBattleMoves[BATTLE_HISTORY->usedMoves[gBattlerTarget >> 1].moves[i]].effect == sAIScriptPtr[2])
@@ -1921,6 +2003,10 @@ static void Cmd_get_used_held_item(void)
 
 static void Cmd_get_move_type_from_result(void)
 {
+#ifdef EARTHBROWN
+    if (AI_THINKING_STRUCT->funcResult >= MOVES_COUNT)
+        AI_THINKING_STRUCT->funcResult = MOVE_NONE;
+#endif
     AI_THINKING_STRUCT->funcResult = gBattleMoves[AI_THINKING_STRUCT->funcResult].type;
 
     sAIScriptPtr += 1;
@@ -1928,6 +2014,10 @@ static void Cmd_get_move_type_from_result(void)
 
 static void Cmd_get_move_power_from_result(void)
 {
+#ifdef EARTHBROWN
+    if (AI_THINKING_STRUCT->funcResult >= MOVES_COUNT)
+        AI_THINKING_STRUCT->funcResult = MOVE_NONE;
+#endif
     AI_THINKING_STRUCT->funcResult = gBattleMoves[AI_THINKING_STRUCT->funcResult].power;
 
     sAIScriptPtr += 1;
@@ -1935,6 +2025,11 @@ static void Cmd_get_move_power_from_result(void)
 
 static void Cmd_get_move_effect_from_result(void)
 {
+#ifdef EARTHBROWN
+    // The last used move can be MOVE_UNAVAILABLE, which is past the end of the table.
+    if (AI_THINKING_STRUCT->funcResult >= MOVES_COUNT)
+        AI_THINKING_STRUCT->funcResult = MOVE_NONE;
+#endif
     AI_THINKING_STRUCT->funcResult = gBattleMoves[AI_THINKING_STRUCT->funcResult].effect;
 
     sAIScriptPtr += 1;

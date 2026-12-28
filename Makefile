@@ -79,6 +79,8 @@ O_LEVEL ?= 2
 CPPFLAGS := $(INCLUDE_CPP_ARGS) -Wno-trigraphs -D$(GAME_VERSION) -DREVISION=$(GAME_REVISION) -D$(GAME_LANGUAGE) -DMODERN=$(MODERN)
 ifeq ($(EARTHBROWN),1)
   CPPFLAGS += -DEARTHBROWN
+  # For assembly, including data/*.s, which is not given CPPFLAGS
+  ASFLAGS += --defsym EARTHBROWN=1
 endif
 ifeq ($(MODERN),0)
   CPPFLAGS += -I tools/agbcc/include -I tools/agbcc -nostdinc -undef -std=gnu89
