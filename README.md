@@ -33,6 +33,24 @@ Once Bell Tower and Whirl Islands are implemented and tested, Ho-Oh and Lugia wi
 
 See the [EarthBrown roadmap](docs/earthbrown-roadmap.md) for milestones and planned verification. Johto travel and the additional event quests are planned.
 
+## Altering Cave
+
+In EarthBrown, all nine Altering Cave Pokémon appear together in ordinary wild encounters, with no Mystery Gift, clock or trade. The cave is where it was: Outcast Island off Six Island, reached with the Rainbow Pass and Surf.
+
+| Pokémon | Level | Share of encounters |
+| --- | --- | --- |
+| Mareep | 7 | 20% |
+| Pineco | 25 | 20% |
+| Houndour | 14 | 10% |
+| Teddiursa | 26 | 10% |
+| Aipom | 22 | 10% |
+| Shuckle | 24 | 10% |
+| Smeargle | 20 or 26 | 8% |
+| Stantler | 20 or 28 | 6% |
+| Zubat | 6 or 14 | 6% |
+
+The Pokédex area screen marks Altering Cave for all of them. This also applies to existing saves, including one that holds a Mystery Gift selection for the cave; the selection stays in the save and EarthBrown does not use it. Run `python tests/alteringcave/run.py` for the emulator regression.
+
 ## Cartridge and multiplayer compatibility
 
 EarthBrown targets a standard GBA cartridge with up to **32 MiB of ROM** and a separate **128 KiB Flash save**. Compatibility with retail Generation III games for trades, battles, and their existing shared multiplayer activities is a release requirement. So is one-way migration into retail Diamond, Pearl, Platinum, HeartGold, and SoulSilver through Pal Park. The save format, link protocol, and physical cartridge requirements apply throughout development. [Compatibility requirements and test matrix](docs/earthbrown-compatibility.md)

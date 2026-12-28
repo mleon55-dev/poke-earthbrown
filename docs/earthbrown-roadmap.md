@@ -112,7 +112,21 @@ In both games, all three flee from the basement of **Burned Tower in Ecruteak Ci
 - [ ] **Visible day and night cycle.** Add time-based outdoor palette changes for immersion. Proposed periods are morning (5–9 AM, warm sunrise), day (9 AM–5 PM, daylight), evening (5–8 PM, sunset) and night (8 PM–5 AM, cool lighting). Add illuminated windows where appropriate. Test transitions outdoors, indoors, during map changes and after save/reload. Use the in-game clock and preserve readable menus, sprites and battle palettes. Plan time-based wild encounters and NPC schedules as additional uses of the clock.
 
 - [ ] **Trade evolution service.** Add a reachable NPC who returns the player's selected Pokémon after triggering its eligible trade evolution. Preserve identity, moves, IVs, EVs, friendship and held-item requirements and consumption. Handle Everstone, cancellation, Eggs and invalid selections. Cover ordinary trade evolutions and held-item evolutions, and verify real GBA trades still work. A trade-back NPC is the intended convenience feature. A community-described code-execution workaround is outside the normal gameplay design. [Trade evolutions](https://bulbapedia.bulbagarden.net/wiki/Trade_Evolution)
-- [ ] **Altering Cave.** Decide the cave's location and unlock rules in the Johto chapter. Plan a rotating or NPC-unlocked encounter table that works offline on one cartridge. Document species, conditions and encounter rates. Test save/reload and ensure every intended encounter remains obtainable. Retail FRLG and Emerald had a planned Mystery Gift mechanism whose distributions never occurred. [Altering Cave](https://bulbapedia.bulbagarden.net/wiki/Changing_Cave)
+- [x] **Altering Cave (implemented).** EarthBrown puts Zubat and the eight alternate species in one always-available pool in the cave's existing location, behind the existing Rainbow Pass and Surf requirements. One pool was chosen over a rotating or NPC-unlocked table so that no new save state, clock or Johto content is needed and nothing can be missed. Walking encounter rate stays at FireRed's 5. Each land slot keeps the level its species' retail table has in that slot.
+
+  | Species | Slots | Levels | Weight |
+  | --- | --- | --- | --- |
+  | Mareep | 0 | 7 | 20% |
+  | Pineco | 1 | 25 | 20% |
+  | Houndour | 2 | 14 | 10% |
+  | Teddiursa | 3 | 26 | 10% |
+  | Aipom | 4 | 22 | 10% |
+  | Shuckle | 5 | 24 | 10% |
+  | Smeargle | 8, 9 | 20, 26 | 8% |
+  | Stantler | 6, 10 | 28, 20 | 6% |
+  | Zubat | 7, 11 | 6, 14 | 6% |
+
+  The pool is the `earthbrown_land_mons` entry in [wild_encounters.json](../src/data/wild_encounters.json). `VAR_ALTERING_CAVE_WILD_SET` is preserved and ignored by EarthBrown's [encounter](../src/wild_encounter.c) and [Pokédex area](../src/wild_pokemon_area.c) lookups. On 2026-12-27 `tests/alteringcave` passed in mGBA 0.11.0; hardware checks remain. If the Johto chapter later moves or gates the cave, keep every species reachable offline. [Altering Cave](https://bulbapedia.bulbagarden.net/wiki/Changing_Cave)
 - [ ] **In-game clock.** Evaluate Emerald's RTC and local-time offset implementation for the GBA target. Design clock setup and adjustment, day/night boundaries, save persistence, and a playable fallback for boards without working RTC hardware. Budget any state within the existing save blocks. Use the clock for Espeon and Umbreon friendship evolutions and audit other time-based evolutions. Test midnight rollover, power cycles, missing RTC and link/Pal Park save compatibility. [Emerald RTC source](https://github.com/pret/pokeemerald/blob/master/src/rtc.c)
 - [ ] **Deoxys form NPC.** Plan a repeatable NPC or meteorite interaction offering Attack, Defense and Speed forms. Review `GetDeoxysStat` and `SetDeoxysStats` before choosing how to persist the selection. Generation III normally derives Deoxys's form from the game version. Define behavior for multiple Deoxys, PC deposits, reloads, stat recalculation, retail trades and Pal Park. Preserve retail record encoding and test link battles against stock games. Consider Normal Form as an additional choice. [Generation III forms](https://bulbapedia.bulbagarden.net/wiki/Deoxys%2A_%28Pok%C3%A9mon%29)
 
