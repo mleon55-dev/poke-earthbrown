@@ -2,6 +2,26 @@
 
 Audited on 2026-12-27 at commit `2a81977fc`, before any FireRed and LeafGreen merge. No encounter table, script or game code was changed.
 
+**This audit is the historical baseline.** Its findings, representative cases and generated tables describe EarthBrown as it stood then. Species added since are listed under [Current coverage](#current-coverage), and placements are tracked in the [merge plan](earthbrown-encounter-merge-plan.md).
+
+## Current coverage
+
+<!-- BEGIN CURRENT (python tests/encounteraudit/run.py --write) -->
+
+| Counting rule | Baseline | Current |
+| --- | --- | --- |
+| Species catchable in the wild, normal offline play | 113 | 116 |
+
+Gained: Sandshrew, Vulpix, Bellsprout. Lost: none. No species' earliest gate moved later. Still missing: Sandslash, Weepinbell, Slowpoke, Slowbro, Muk, Kingler, Staryu, Magmar, Pinsir, Marill, Misdreavus, Sneasel, Remoraid, Mantine.
+
+| Added species | Earliest gate | Current EarthBrown wild locations |
+| --- | --- | --- |
+| Sandshrew | M02 | Walk Lv 8-10: Route 4 |
+| Vulpix | M04 | Walk Lv 18: Route 7, Route 8 |
+| Bellsprout | M02 | Walk Lv 13: Route 24; Walk Lv 12-13: Route 25 |
+
+<!-- END CURRENT -->
+
 ## Findings
 
 | | FireRed | LeafGreen | Retail union | EarthBrown |
@@ -34,7 +54,7 @@ python tests/encounteraudit/run.py
 python tests/encounteraudit/run.py --write
 ```
 
-The first command checks that the tables below match the current source and fails if they do not. The second regenerates them; the findings and prose above and below are written by hand. It needs only Python. If `pokeearthbrown.gba` and `pokefirered_rev1.gba` have been built, it also reads `gWildMonHeaders` out of each ROM and compares it with the JSON-derived tables. On this checkout both matched (1,007 and 999 map, method and species rows). No LeafGreen ROM was built, so LeafGreen results come from the JSON alone.
+The first command checks that the generated tables match the current source and fails if they do not. It also fails if current EarthBrown loses a baseline species, opens one later, or gains anything outside `MERGED` in the script. The second regenerates the tables; the prose is written by hand. The baseline is the FireRed tables plus the Altering Cave override. It needs only Python. If `pokeearthbrown.gba` and `pokefirered_rev1.gba` have been built, it also reads `gWildMonHeaders` out of each ROM and compares every selected table with the JSON, slot for slot. At the baseline both matched (1,007 and 999 map, method and species rows). No LeafGreen ROM was built, so LeafGreen results come from the JSON alone.
 
 ## How each result was established
 

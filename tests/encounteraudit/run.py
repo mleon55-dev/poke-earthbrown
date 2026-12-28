@@ -3,6 +3,11 @@
     python tests/encounteraudit/run.py           check the document and the data
     python tests/encounteraudit/run.py --write   regenerate the document's tables
 
+It reports two states of EarthBrown. The baseline is the game as first audited,
+before any FireRed and LeafGreen merge: the FireRed tables plus the Altering
+Cave override. Current coverage applies every EarthBrown override, and must
+differ from the baseline by exactly the species in MERGED.
+
 Standard library only. It reads source files and, when they exist, the built
 ROMs. It never changes anything except the generated block of the document.
 
@@ -26,6 +31,13 @@ ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "earthbrown-encounter-audit.md"
 BEGIN = "<!-- BEGIN GENERATED (python tests/encounteraudit/run.py --write) -->"
 END = "<!-- END GENERATED -->"
+CURRENT_BEGIN = "<!-- BEGIN CURRENT (python tests/encounteraudit/run.py --write) -->"
+CURRENT_END = "<!-- END CURRENT -->"
+
+# EarthBrown overrides that were already in the game at the baseline audit.
+BASELINE_OVERRIDES = {"MAP_SIX_ISLAND_ALTERING_CAVE"}
+# Species the merge batches have added since. See earthbrown-encounter-merge-plan.md.
+MERGED = {"SANDSHREW", "BELLSPROUT", "VULPIX"}
 
 
 def read(path):
@@ -261,6 +273,18 @@ def load_tables():
     return group["encounters"]
 
 
+def override(entry, field, earthbrown):
+    """The table the given build compiles for one field of one entry.
+
+    earthbrown is False for retail, True for current EarthBrown, or a set of the
+    maps whose overrides apply.
+    """
+    use = earthbrown if isinstance(earthbrown, bool) else entry["map"] in earthbrown
+    if use and field == "land_mons" and "earthbrown_land_mons" in entry:
+        return entry["earthbrown_land_mons"]
+    return entry[field]
+
+
 def build(encounters, version, earthbrown=False):
     """Return (effective, unselected). Each row is (map, method, species, lo, hi).
 
@@ -279,10 +303,7 @@ def build(encounters, version, earthbrown=False):
         for method, (field, slots, _) in METHODS.items():
             if field not in entry:
                 continue
-            table = entry[field]
-            if earthbrown and field == "land_mons" and "earthbrown_land_mons" in entry:
-                table = entry["earthbrown_land_mons"]
-            mons = table["mons"]
+            mons = override(entry, field, earthbrown)["mons"]
             if slots:
                 mons = mons[slots[0]:slots[1]]
             merged = {}
@@ -522,16 +543,34 @@ def closure(wild, evolutions):
 
 # --- ROM comparison --------------------------------------------------------
 
-def rom_rows(stem):
+# table field: (position in WildPokemonHeader, number of slots)
+FIELDS = {"land_mons": (0, 12), "water_mons": (1, 5), "rock_smash_mons": (2, 5), "fishing_mons": (3, 10)}
+
+
+def json_slots(encounters, version, earthbrown=False):
+    """{(map, field): (rate, [(min, max, species)])} for the selected tables."""
+    tables, seen = {}, set()
+    for entry in encounters:
+        if not entry["base_label"].endswith(version) or entry["map"] in seen:
+            continue
+        seen.add(entry["map"])
+        for field in FIELDS:
+            if field in entry:
+                mons = override(entry, field, earthbrown)["mons"]
+                tables[entry["map"], field] = (entry[field]["encounter_rate"], [
+                    (m["min_level"], m["max_level"], m["species"].replace("SPECIES_", "")) for m in mons])
+    return tables
+
+
+def rom_slots(stem):
+    """The same, read out of the linked gWildMonHeaders."""
     rom_path, map_path = ROOT / (stem + ".gba"), ROOT / (stem + ".map")
     if not (rom_path.exists() and map_path.exists()):
         return None
     rom = rom_path.read_bytes()
     address = int(re.search(r"(0x[0-9a-f]+)\s+gWildMonHeaders\b", map_path.read_text()).group(1), 16)
     offset = address - 0x08000000
-    rows, seen = [], set()
-    sizes = {"Walk": 12, "Surf": 5, "Rock Smash": 5, "Old Rod": 10, "Good Rod": 10, "Super Rod": 10}
-    fields = {"Walk": 0, "Surf": 1, "Rock Smash": 2, "Old Rod": 3, "Good Rod": 3, "Super Rod": 3}
+    tables, seen = {}, set()
     for index in itertools.count():
         header = struct.unpack_from("<BBxx4I", rom, offset + 20 * index)
         key = header[:2]
@@ -541,35 +580,29 @@ def rom_rows(stem):
         if map_id in seen:
             continue
         seen.add(map_id)
-        for method, (_, slots, _) in METHODS.items():
-            pointer = header[2 + fields[method]]
+        for field, (position, size) in FIELDS.items():
+            pointer = header[2 + position]
             if not pointer:
                 continue
-            table = struct.unpack_from("<I", rom, pointer - 0x08000000 + 4)[0] - 0x08000000
-            merged = {}
-            lo_slot, hi_slot = slots or (0, sizes[method])
-            for slot in range(lo_slot, hi_slot):
-                a, b, species = struct.unpack_from("<BBH", rom, table + 4 * slot)
-                lo, hi = sorted((a, b))
-                name = SPECIES_BY_ID[species]
-                old = merged.get(name, (lo, hi))
-                merged[name] = (min(lo, old[0]), max(hi, old[1]))
-            rows.extend((map_id, method, n, lo, hi) for n, (lo, hi) in merged.items())
-    return rows
+            rate, table = struct.unpack_from("<B3xI", rom, pointer - 0x08000000)
+            slots = [struct.unpack_from("<BBH", rom, table - 0x08000000 + 4 * i) for i in range(size)]
+            tables[map_id, field] = (rate, [(a, b, SPECIES_BY_ID[species]) for a, b, species in slots])
+    return tables
 
 
 def compare_roms(expected):
     results = []
     for stem, key in (("pokeearthbrown", "eb"), ("pokefirered_rev1", "fr")):
-        rows = rom_rows(stem)
-        if rows is None:
+        tables = rom_slots(stem)
+        if tables is None:
             results.append("%s.gba: not built, skipped" % stem)
             continue
-        check(sorted(rows) == sorted(expected[key]), "%s.gba tables differ from the JSON" % stem)
+        wrong = sorted(k for k in set(tables) | set(expected[key]) if tables.get(k) != expected[key].get(k))
+        check(not wrong, "%s.gba tables differ from the JSON: %s" % (stem, wrong[:5]))
         if stem == "pokefirered_rev1":
             digest = hashlib.sha1((ROOT / (stem + ".gba")).read_bytes()).hexdigest()
             check(digest == read("firered_rev1.sha1").split()[0], "pokefirered_rev1.gba is not retail")
-        results.append("%s.gba: %d effective rows match the JSON" % (stem, len(rows)))
+        results.append("%s.gba: %d selected tables match the JSON slot for slot" % (stem, len(tables)))
     return results
 
 
@@ -603,7 +636,8 @@ def generate():
     world = World()
     fr_rows, fr_extra = build(encounters, "FireRed")
     lg_rows, lg_extra = build(encounters, "LeafGreen")
-    eb_rows, eb_extra = build(encounters, "FireRed", earthbrown=True)
+    # Everything below but the current-coverage section describes the baseline.
+    eb_rows, eb_extra = build(encounters, "FireRed", earthbrown=BASELINE_OVERRIDES)
     fr, lg, eb = (Availability(world, r) for r in (fr_rows, lg_rows, eb_rows))
     tile_claims(world)
 
@@ -763,25 +797,59 @@ def generate():
     out.append(table(["Dex", "Species", "Retail wild", "EarthBrown wild", "Gate",
                       "Earliest EarthBrown location and method"], rows))
 
-    expected = {"eb": eb_rows, "fr": fr_rows}
-    return "\n".join(out), expected
+    current_block, current_count = current_coverage(world, encounters, eb, union | eb.species)
+    expected = {"eb": json_slots(encounters, "FireRed", earthbrown=True),
+                "fr": json_slots(encounters, "FireRed")}
+    summary = "baseline %d species, current %d: gained %s, lost none" % (
+        len(eb.species), current_count, ", ".join(pretty(s) for s in sorted(MERGED, key=dex_key)))
+    return "\n".join(out), current_block, expected, summary
+
+
+def current_coverage(world, encounters, baseline, target):
+    """Compare EarthBrown as it builds now with the baseline."""
+    rows, extra = build(encounters, "FireRed", earthbrown=True)
+    now = Availability(world, rows)
+    gained, lost = now.species - baseline.species, baseline.species - now.species
+    check(not lost, "species lost since the baseline: %s" % sorted(lost))
+    check(gained == MERGED, "species gained since the baseline %s differ from MERGED" % sorted(gained))
+    check({r[2] for r in rows + extra} == now.species, "a current species exists only in unusable entries")
+    later = [s for s in baseline.species if RANK[now.earliest(s)[0]] > RANK[baseline.earliest(s)[0]]]
+    check(not later, "earliest gate moved later for %s" % sorted(later))
+
+    out = ["| Counting rule | Baseline | Current |", "| --- | --- | --- |",
+           "| Species catchable in the wild, normal offline play | %d | %d |"
+           % (len(baseline.species), len(now.species)),
+           "", "Gained: %s. Lost: none. No species' earliest gate moved later. Still missing: %s."
+           % (", ".join(pretty(s) for s in sorted(gained, key=dex_key)),
+              ", ".join(pretty(s) for s in sorted(target - now.species, key=dex_key)) or "none"), ""]
+    added = []
+    for species in sorted(gained, key=dex_key):
+        gate, _ = now.earliest(species)
+        added.append([pretty(species), gate, describe([r for r in now.live if r[2] == species])])
+    out.append(table(["Added species", "Earliest gate", "Current EarthBrown wild locations"], added))
+    return "\n".join(out), len(now.species)
+
+
+def replace_block(document, begin, end, block):
+    check(document.count(begin) == 1 and document.count(end) == 1, "document markers missing: " + begin)
+    head, rest = document.split(begin)
+    return head + begin + "\n\n" + block + "\n\n" + end + rest.split(end)[1]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="regenerate the document's tables")
     args = parser.parse_args()
-    block, expected = generate()
+    block, current, expected, summary = generate()
     document = DOC.read_text(encoding="utf-8")
-    check(document.count(BEGIN) == 1 and document.count(END) == 1, "document markers missing")
-    head, rest = document.split(BEGIN)
-    tail = rest.split(END)[1]
-    updated = head + BEGIN + "\n\n" + block + "\n\n" + END + tail
+    updated = replace_block(document, BEGIN, END, block)
+    updated = replace_block(updated, CURRENT_BEGIN, CURRENT_END, current)
     if args.write:
         DOC.write_text(updated, encoding="utf-8", newline="\n")
         print("wrote " + str(DOC.relative_to(ROOT)))
     else:
         check(updated == document, "document tables are stale; run with --write")
+    print(summary)
     for line in compare_roms(expected):
         print(line)
     print("PASS")
