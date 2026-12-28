@@ -22,6 +22,24 @@ SaffronCity_Dojo_Text_StayAndTrainWithUs::
     .string "Grunt!\n"
     .string "Stay and train at karate with us!$"
 
+.ifdef EARTHBROWN
+SaffronCity_Dojo_Text_BreedingHint::
+    .string "A secret of our dojo!\p"
+    .string "FOUR ISLAND, in the SEVII ISLANDS,\n"
+    .string "has a DAY CARE that takes two.\p"
+    .string "Leave HITMONLEE or HITMONCHAN there\n"
+    .string "with a DITTO to find an EGG.\p"
+    .string "A TYROGUE will hatch from it.\p"
+    .string "TYROGUE evolves when it levels up\n"
+    .string "at level 20 or higher.\p"
+    .string "If its ATTACK is above its DEFENSE,\n"
+    .string "it becomes HITMONLEE.\p"
+    .string "If its DEFENSE is above its ATTACK,\n"
+    .string "it becomes HITMONCHAN.\p"
+    .string "If the two are equal,\n"
+    .string "it becomes HITMONTOP!$"
+.endif
+
 SaffronCity_Dojo_Text_MikeIntro::
     .string "Hoargh!\n"
     .string "Take your shoes off!$"

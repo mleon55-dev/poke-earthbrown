@@ -39,7 +39,7 @@ Merge the FireRed and LeafGreen wild data into one authored encounter set. The c
 | --- | --- |
 | **Bulbasaur, Charmander, or Squirtle** | Keep Oak's opening choice and the rival's corresponding starter. **Implemented:** the [Kanto starter research quest](#kanto-starter-research-quest) gives the other two after the League at 150 caught species. |
 | **Helix Fossil or Dome Fossil** | Keep the Mt. Moon choice. **Implemented:** the [unchosen fossil excavation](#unchosen-fossil-excavation) gives the other one after the League. Aerodactyl keeps its separate Old Amber route. |
-| **Hitmonlee or Hitmonchan** | Keep the Fighting Dojo choice. Breeding with Ditto gives Tyrogue, which can evolve into either fighter or Hitmontop. Add an in-game hint about its Attack and Defense requirements. |
+| **Hitmonlee or Hitmonchan** | Keep the Fighting Dojo choice. Breeding with Ditto gives Tyrogue, which can evolve into either fighter or Hitmontop. The hint is in place; see [Fighting Dojo breeding hint](#fighting-dojo-breeding-hint). |
 | **Eevee** | Keep the Celadon gift and use breeding for additional Eevee. At high friendship, leveling up during the day evolves Eevee into Espeon and leveling up at night evolves it into Umbreon. Use the in-game clock and provide a playable clock fallback for cartridges without RTC support. |
 | **Chikorita, Cyndaquil, and Totodile** | Offer a choice as a Johto milestone reward. Make the remaining two available through later challenges. |
 | **Trade evolutions** | Add an in-game evolution service as a quality-of-life milestone. Retain the held-item requirements for evolutions such as Scizor and Kingdra. Audit the availability of the required items. |
@@ -83,6 +83,16 @@ Implemented on 2026-12-28, in EarthBrown builds only.
 **Test results (2026-12-28).** `python tests/fossilreward/run.py --prechange <earlier EarthBrown>` passed all 27 jobs (877 checks) in mGBA 0.11.0. It covers both choices: the pre-League and no-choice gates, a full Key Items pocket and retry, save and Continue before and after the claim and after revival, and revival into the right species. Older saves came from stock FireRed 1.1 (original fossil and Old Amber revived) and from EarthBrown built at commit `33e47df0a` (original fossil revived). The Old Amber pickup and Aerodactyl revival also matched on stock. The test drives the Miguel battle, the fossil choice, the walk from the Pewter Pokémon Center into the museum and the NPC conversations with button input, but warps between places, gives a level 100 Mewtwo, sets a Repel count, fills and empties Key Items by script, reaches the League clear through the Hall of Fame room without battling the Elite Four, and enters the Old Amber room without Cut. Real hardware, link trades and Pal Park migration of the revived Pokémon are untested.
 
 EarthBrown still occupies 15,403,808 bytes linked (the graphics section sits at a fixed address) and pads to 16,777,216. Scripts and text grew by 840 bytes and map data by 24.
+
+### Fighting Dojo breeding hint
+
+Implemented on 2026-12-28, in EarthBrown builds only.
+
+- [x] After either Dojo reward, the Karate Master adds a repeatable hint after the usual "stay and train" line: leave Hitmonlee or Hitmonchan with a Ditto at the Four Island Day Care, hatch Tyrogue, and level it to 20 or higher. Higher Attack gives Hitmonlee, higher Defense gives Hitmonchan, and equal stats give Hitmontop. The battle, the one-time choice, breeding, evolution and the save layout are unchanged. [Script](../data/maps/SaffronCity_Dojo/scripts.inc), [text](../data/maps/SaffronCity_Dojo/text.inc)
+
+**The route on one save.** Ditto is in FireRed's wild tables (Routes 13 to 15 and 23 among others). The Route 5 Day Care holds one Pokémon, so breeding needs Four Island. That takes the League clear, the National Dex and Celio's Ruby errand for the Rainbow Pass. The National Dex it requires also allows the evolution into Hitmontop. The hint can be heard long before the Day Care is reachable. This gating comes from the scripts and was not played through.
+
+**Test results (2026-12-28).** `make compare_firered_rev1` matched. `python tests/dojohint/run.py` passed all 12 jobs (227 checks) in mGBA 0.11.0. On a separate save per reward it beat the Karate Master, took the reward, heard the hint repeatedly and after Continue, and was refused the other ball. It then deposited the reward with a Ditto, collected the egg, hatched Tyrogue and evolved it at level 20 into each of the three forms; level 19 did not evolve. The battle, gift, conversations, deposit, egg, hatch, Rare Candy use and saves used button input. Fixtures: warps between places, a level 100 Mewtwo, the Ditto, the National Dex, the Four Island rival scene marked done, the Day Care step and hatch counters set one step short, and Tyrogue's IVs, EVs, level 18 experience and Rare Candies. Real hardware, link trades and Pal Park were not tested; the change adds only dialogue.
 
 ## Milestone 3 — Make a small Johto chapter playable
 

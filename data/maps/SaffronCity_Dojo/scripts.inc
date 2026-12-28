@@ -141,6 +141,9 @@ SaffronCity_Dojo_EventScript_MasterKoichi::
 
 SaffronCity_Dojo_EventScript_MasterKoichiAlreadyGotHitmon::
 	msgbox SaffronCity_Dojo_Text_StayAndTrainWithUs
+.ifdef EARTHBROWN
+	msgbox SaffronCity_Dojo_Text_BreedingHint
+.endif
 	release
 	end
 
