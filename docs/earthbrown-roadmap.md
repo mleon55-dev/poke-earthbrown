@@ -38,7 +38,7 @@ Merge the FireRed and LeafGreen wild data into one authored encounter set. The c
 | Original choice or dependency | Proposed EarthBrown path |
 | --- | --- |
 | **Bulbasaur, Charmander, or Squirtle** | Keep Oak's opening choice and the rival's corresponding starter. **Implemented:** the [Kanto starter research quest](#kanto-starter-research-quest) gives the other two after the League at 150 caught species. |
-| **Helix Fossil or Dome Fossil** | Keep the Mt. Moon choice. Put the unchosen fossil in a guaranteed postgame excavation reward. Keep Aerodactyl's separate Old Amber route. |
+| **Helix Fossil or Dome Fossil** | Keep the Mt. Moon choice. **Implemented:** the [unchosen fossil excavation](#unchosen-fossil-excavation) gives the other one after the League. Aerodactyl keeps its separate Old Amber route. |
 | **Hitmonlee or Hitmonchan** | Keep the Fighting Dojo choice. Breeding with Ditto gives Tyrogue, which can evolve into either fighter or Hitmontop. Add an in-game hint about its Attack and Defense requirements. |
 | **Eevee** | Keep the Celadon gift and use breeding for additional Eevee. At high friendship, leveling up during the day evolves Eevee into Espeon and leveling up at night evolves it into Umbreon. Use the in-game clock and provide a playable clock fallback for cartridges without RTC support. |
 | **Chikorita, Cyndaquil, and Totodile** | Offer a choice as a Johto milestone reward. Make the remaining two available through later challenges. |
@@ -67,6 +67,22 @@ Flag and item allocations are in the [compatibility document](earthbrown-compati
 Other gifts, fossils, the Dojo choice, static legendaries, trades, evolution stones, friendship and breeding are left out of the count. The count comes from source data and has not been played through.
 
 **Test results (2026-12-28).** `python tests/starterresearch/run.py` passed all 24 jobs (601 checks) in mGBA 0.11.0 for all three opening choices, including both claim orders, the 149/150 and pre-League gates, a full Bag, full party, and full party and PC, and save and reload at each stage. The opening choice and rival starter match stock FireRed 1.1 in all three cases. The test drives the opening and NPC conversations with button input, but sets up the rest by script: it warps between maps, reaches the League clear through the Hall of Fame room without battling the Elite Four, writes Pokédex entries directly, and fills or frees the Bag, party and PC in memory. Real hardware, link trades and Pal Park migration of the gift Pokémon are untested.
+
+### Unchosen fossil excavation
+
+Implemented on 2026-12-28, in EarthBrown builds only.
+
+1. **Researcher.** A scientist in the main hall of the Pewter Museum, ground floor, tile 7,7: right of the Kabutops fossil case and left of the stairs. Enter by the front door and pay the usual ¥50 ticket; no Cut is needed. [Museum script](../data/maps/PewterCity_Museum_1F/scripts.inc)
+2. **Gate.** The researcher needs the first League clear and a Mt. Moon choice, and says which is missing.
+3. **Reward.** A follow-up dig at Mt. Moon turned up the other fossil: Dome for a player who chose Helix, Helix for one who chose Dome. It counts as claimed only once it is in the Bag, so a full Key Items pocket can be retried. It is given once.
+4. **Revival.** The Cinnabar Lab revives it as usual, into level 5 Omanyte or Kabuto. The lab lists one Mt. Moon fossil at a time, Helix first, so a player holding both unrevived revives the Helix Fossil before the Dome Fossil. [Lab script](../data/maps/CinnabarIsland_PokemonLab_ExperimentRoom/scripts.inc)
+
+**The original choice** is read from `FLAG_GOT_HELIX_FOSSIL` or `FLAG_GOT_DOME_FOSSIL`. Retail sets exactly one of them when the fossil is taken at Mt. Moon and never clears it, so it holds for existing saves after the fossil has left the Bag. The reward does not set the other one; it has its own flag, listed in the [compatibility document](earthbrown-compatibility.md). Fuchsia City's fossil display therefore still follows the original choice. The lab needed a change for this: retail stops serving fossils once the chosen Mt. Moon fossil and Old Amber are both revived, so EarthBrown waits for both Mt. Moon fossils after the reward is claimed.
+
+
+**Test results (2026-12-28).** `python tests/fossilreward/run.py --prechange <earlier EarthBrown>` passed all 27 jobs (877 checks) in mGBA 0.11.0. It covers both choices: the pre-League and no-choice gates, a full Key Items pocket and retry, save and Continue before and after the claim and after revival, and revival into the right species. Older saves came from stock FireRed 1.1 (original fossil and Old Amber revived) and from EarthBrown built at commit `33e47df0a` (original fossil revived). The Old Amber pickup and Aerodactyl revival also matched on stock. The test drives the Miguel battle, the fossil choice, the walk from the Pewter Pokémon Center into the museum and the NPC conversations with button input, but warps between places, gives a level 100 Mewtwo, sets a Repel count, fills and empties Key Items by script, reaches the League clear through the Hall of Fame room without battling the Elite Four, and enters the Old Amber room without Cut. Real hardware, link trades and Pal Park migration of the revived Pokémon are untested.
+
+EarthBrown still occupies 15,403,808 bytes linked (the graphics section sits at a fixed address) and pads to 16,777,216. Scripts and text grew by 840 bytes and map data by 24.
 
 ## Milestone 3 — Make a small Johto chapter playable
 

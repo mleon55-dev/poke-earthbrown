@@ -1230,7 +1230,10 @@
 #define FLAG_EB_OAK_GIFT_BULBASAUR      0x4A9
 #define FLAG_EB_OAK_GIFT_CHARMANDER     0x4AA
 #define FLAG_EB_OAK_GIFT_SQUIRTLE       0x4AB
-#define FLAG_UNUSED_0x4AC               0x4AC // Unused Flag
+// EarthBrown Pewter Museum reward: the Mt. Moon fossil not chosen has reached
+// the Bag. FLAG_GOT_HELIX_FOSSIL and FLAG_GOT_DOME_FOSSIL still record the
+// original choice.
+#define FLAG_EB_GOT_EXCAVATED_FOSSIL    0x4AC
 #define FLAG_UNUSED_0x4AD               0x4AD // Unused Flag
 #define FLAG_UNUSED_0x4AE               0x4AE // Unused Flag
 #define FLAG_UNUSED_0x4AF               0x4AF // Unused Flag

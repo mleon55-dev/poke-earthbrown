@@ -85,3 +85,43 @@ PewterCity_Museum_1F_Text_KabutopsFossil::
     .string "KABUTOPS Fossil\n"
     .string "A primitive and rare POKéMON.$"
 
+
+.ifdef EARTHBROWN
+PewterCity_Museum_1F_Text_ExcavationNotYet::
+    .string "We're planning a follow-up dig\n"
+    .string "at MT. MOON.\p"
+    .string "Come and see me once you've beaten\n"
+    .string "the POKéMON LEAGUE.$"
+
+PewterCity_Museum_1F_Text_ExcavationNoChoice::
+    .string "We study the fossils buried in\n"
+    .string "MT. MOON.\p"
+    .string "If you ever pick one up there,\n"
+    .string "come and tell me about it.$"
+
+PewterCity_Museum_1F_Text_ExcavationFoundFossil::
+    .string "Our team went back to MT. MOON\n"
+    .string "for a follow-up excavation.\p"
+    .string "We turned up a {STR_VAR_1}!\p"
+    .string "I hear you had to leave one behind\n"
+    .string "there. This one should be yours.$"
+
+PewterCity_Museum_1F_Text_ReceivedExcavatedFossil::
+    .string "{PLAYER} received the\n"
+    .string "{STR_VAR_1}.$"
+
+PewterCity_Museum_1F_Text_ExcavationTakeToCinnabar::
+    .string "The POKéMON LAB on CINNABAR ISLAND\n"
+    .string "can bring it back to life.$"
+
+PewterCity_Museum_1F_Text_ExcavationNoRoom::
+    .string "Your BAG has no room for it.\p"
+    .string "I'll keep it safe. Come back when\n"
+    .string "you've made some space.$"
+
+PewterCity_Museum_1F_Text_ExcavationClaimed::
+    .string "That was the only fossil from our\n"
+    .string "dig that we could spare.\p"
+    .string "The LAB on CINNABAR ISLAND can\n"
+    .string "revive it, if you haven't already.$"
+.endif

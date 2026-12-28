@@ -187,3 +187,54 @@ PewterCity_Museum_1F_EventScript_KabutopsFossil::
 	special CloseMuseumFossilPic
 	releaseall
 	end
+
+.ifdef EARTHBROWN
+@ After the League, hands over the Mt. Moon fossil not chosen, once. VAR_TEMP_1
+@ holds that item; the entrance trigger is done with it by the time anyone can
+@ walk this far.
+PewterCity_Museum_1F_EventScript_ExcavationResearcher::
+	lock
+	faceplayer
+	goto_if_set FLAG_EB_GOT_EXCAVATED_FOSSIL, PewterCity_Museum_1F_EventScript_ExcavationClaimed
+	goto_if_unset FLAG_SYS_GAME_CLEAR, PewterCity_Museum_1F_EventScript_ExcavationNotYet
+	goto_if_set FLAG_GOT_HELIX_FOSSIL, PewterCity_Museum_1F_EventScript_ExcavatedDomeFossil
+	goto_if_set FLAG_GOT_DOME_FOSSIL, PewterCity_Museum_1F_EventScript_ExcavatedHelixFossil
+	msgbox PewterCity_Museum_1F_Text_ExcavationNoChoice
+	release
+	end
+
+PewterCity_Museum_1F_EventScript_ExcavatedDomeFossil::
+	setvar VAR_TEMP_1, ITEM_DOME_FOSSIL
+	goto PewterCity_Museum_1F_EventScript_OfferExcavatedFossil
+
+PewterCity_Museum_1F_EventScript_ExcavatedHelixFossil::
+	setvar VAR_TEMP_1, ITEM_HELIX_FOSSIL
+	goto PewterCity_Museum_1F_EventScript_OfferExcavatedFossil
+
+@ The reward counts as claimed only once the fossil is in the Bag.
+PewterCity_Museum_1F_EventScript_OfferExcavatedFossil::
+	bufferitemname STR_VAR_1, VAR_TEMP_1
+	msgbox PewterCity_Museum_1F_Text_ExcavationFoundFossil
+	additem VAR_TEMP_1
+	goto_if_eq VAR_RESULT, FALSE, PewterCity_Museum_1F_EventScript_ExcavationNoRoom
+	setflag FLAG_EB_GOT_EXCAVATED_FOSSIL
+	msgreceiveditem PewterCity_Museum_1F_Text_ReceivedExcavatedFossil, VAR_TEMP_1, 1, MUS_OBTAIN_KEY_ITEM
+	msgbox PewterCity_Museum_1F_Text_ExcavationTakeToCinnabar
+	release
+	end
+
+PewterCity_Museum_1F_EventScript_ExcavationNotYet::
+	msgbox PewterCity_Museum_1F_Text_ExcavationNotYet
+	release
+	end
+
+PewterCity_Museum_1F_EventScript_ExcavationNoRoom::
+	msgbox PewterCity_Museum_1F_Text_ExcavationNoRoom
+	release
+	end
+
+PewterCity_Museum_1F_EventScript_ExcavationClaimed::
+	msgbox PewterCity_Museum_1F_Text_ExcavationClaimed
+	release
+	end
+.endif
