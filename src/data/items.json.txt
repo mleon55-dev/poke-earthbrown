@@ -5,10 +5,39 @@ extern const u8 gMoveDescription_{{ item.moveId }}[];
 ## endif
 {% if item.itemId != "ITEM_NONE" %}const u8 gItemDescription_{{ item.itemId }}[] = _("{{ item.description_english }}");{% endif %}
 ## endfor
+## for item in items
+## if existsIn(item, "earthbrown")
+
+#ifdef EARTHBROWN
+const u8 gItemDescription_{{ item.earthbrown.itemId }}[] = _("{{ item.earthbrown.description_english }}");
+#endif
+## endif
+## endfor
 const u8 gItemDescription_ITEM_NONE[] = _("?????");
 
 const struct Item gItems[] = {
-    {% for item in items %}{
+## for item in items
+## if existsIn(item, "earthbrown")
+#ifdef EARTHBROWN
+    {
+        .name = _("{{ item.earthbrown.english }}"),
+        .itemId = {{ item.earthbrown.itemId }},
+        .price = {{ item.earthbrown.price }},
+        .holdEffect = {{ item.earthbrown.holdEffect }},
+        .holdEffectParam = {{ item.earthbrown.holdEffectParam }},
+        .description = gItemDescription_{{ item.earthbrown.itemId }},
+        .importance = {{ item.earthbrown.importance }},
+        .registrability = {{ item.earthbrown.registrability }},
+        .pocket = {{ item.earthbrown.pocket }},
+        .type = {{ item.earthbrown.type }},
+        .fieldUseFunc = {{ item.earthbrown.fieldUseFunc }},
+        .battleUsage = {{ item.earthbrown.battleUsage }},
+        .battleUseFunc = {{ item.earthbrown.battleUseFunc }},
+        .secondaryId = {{ item.earthbrown.secondaryId }}
+    },
+#else
+## endif
+    {
         .name = _("{{ item.english }}"),
         .itemId = {{ item.itemId }},
         .price = {{ item.price }},
@@ -27,5 +56,9 @@ const struct Item gItems[] = {
         .battleUsage = {{ item.battleUsage }},
         .battleUseFunc = {{ item.battleUseFunc }},
         .secondaryId = {{ item.secondaryId }}
-    }, {% endfor %}
+    },
+## if existsIn(item, "earthbrown")
+#endif
+## endif
+## endfor
 };

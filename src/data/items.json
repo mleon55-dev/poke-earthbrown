@@ -5624,7 +5624,23 @@
       "fieldUseFunc": "FieldUseFunc_OakStopsYou",
       "battleUsage": 0,
       "battleUseFunc": "NULL",
-      "secondaryId": 0
+      "secondaryId": 0,
+      "earthbrown": {
+        "english": "REC. LETTER",
+        "itemId": "ITEM_REC_LETTER",
+        "price": 0,
+        "holdEffect": "HOLD_EFFECT_NONE",
+        "holdEffectParam": 0,
+        "description_english": "A letter of recommendation\\nfor PROF. OAK from one of his\\nAIDES.",
+        "importance": 1,
+        "registrability": 0,
+        "pocket": "POCKET_KEY_ITEMS",
+        "type": "ITEM_TYPE_BAG_MENU",
+        "fieldUseFunc": "FieldUseFunc_OakStopsYou",
+        "battleUsage": 0,
+        "battleUseFunc": "NULL",
+        "secondaryId": 0
+      }
     },
     {
       "english": "????????",

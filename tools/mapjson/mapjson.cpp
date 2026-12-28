@@ -228,6 +228,11 @@ string generate_map_events_text(Json map_data) {
             auto obj_event = map_data["object_events"].array_items()[i];
             string type = json_to_string(obj_event, "type", true);
 
+            // Left out of every other build. Put these last, so local IDs match.
+            bool earthbrownOnly = obj_event["earthbrown_only"].bool_value();
+            if (earthbrownOnly)
+                text << ".ifdef EARTHBROWN\n";
+
             // If no type field is present, assume it's a regular object event.
             if (type == "" || type == "object") {
                 text << "\tobject_event " << i + 1 << ", "
@@ -252,6 +257,9 @@ string generate_map_events_text(Json map_data) {
             } else {
                 FATAL_ERROR("Unknown object event type '%s'. Expected 'object' or 'clone'.\n", type.c_str());
             }
+
+            if (earthbrownOnly)
+                text << ".endif\n";
         }
         text << "\n";
     } else {

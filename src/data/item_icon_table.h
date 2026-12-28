@@ -369,7 +369,11 @@ static const u32 *const sItemIconTable[ITEMS_COUNT + 1][2] =
     [ITEM_HM07]           = {gItemIcon_TMHM, gItemIconPalette_WaterTMHM},
     [ITEM_HM08]           = {gItemIcon_TMHM, gItemIconPalette_WaterTMHM},
     // ????????
+#ifdef EARTHBROWN
+    [ITEM_REC_LETTER]     = {gItemIcon_OrangeMail, gItemIconPalette_OrangeMail},
+#else
     [ITEM_15B]            = {gItemIcon_QuestionMark, gItemIconPalette_QuestionMark},
+#endif
     [ITEM_15C]            = {gItemIcon_QuestionMark, gItemIconPalette_QuestionMark},
     // FireRed/LeafGreen key items
     [ITEM_OAKS_PARCEL]    = {gItemIcon_OaksParcel, gItemIconPalette_OaksParcel},

@@ -37,7 +37,7 @@ Merge the FireRed and LeafGreen wild data into one authored encounter set. The c
 
 | Original choice or dependency | Proposed EarthBrown path |
 | --- | --- |
-| **Bulbasaur, Charmander, or Squirtle** | Keep Oak's opening choice and the rival's corresponding starter. Unlock the other two through separate postgame rewards available on the same save. |
+| **Bulbasaur, Charmander, or Squirtle** | Keep Oak's opening choice and the rival's corresponding starter. **Implemented:** the [Kanto starter research quest](#kanto-starter-research-quest) gives the other two after the League at 150 caught species. |
 | **Helix Fossil or Dome Fossil** | Keep the Mt. Moon choice. Put the unchosen fossil in a guaranteed postgame excavation reward. Keep Aerodactyl's separate Old Amber route. |
 | **Hitmonlee or Hitmonchan** | Keep the Fighting Dojo choice. Breeding with Ditto gives Tyrogue, which can evolve into either fighter or Hitmontop. Add an in-game hint about its Attack and Defense requirements. |
 | **Eevee** | Keep the Celadon gift and use breeding for additional Eevee. At high friendship, leveling up during the day evolves Eevee into Espeon and leveling up at night evolves it into Umbreon. Use the in-game clock and provide a playable clock fallback for cartridges without RTC support. |
@@ -46,6 +46,27 @@ Merge the FireRed and LeafGreen wild data into one authored encounter set. The c
 | **Roaming beasts** | Obtain all three through the Johto quest. Let the Kanto starter influence the first clue or sighting. |
 
 For the first release, target all Pokémon already obtainable across the two GBA versions through ordinary play, alongside the Johto roster selected for the expansion. Track Ho-Oh, Lugia, and event-only mythicals explicitly in the availability checklist. If a legendary already has a reachable encounter, give it one canonical capture record so new quests cannot create accidental duplicates. Full National Pokédex completion is a separate scope decision. [Original FRLG gifts and choices](https://bulbapedia.bulbagarden.net/wiki/List_of_in-game_event_Pok%C3%A9mon_(FireRed_and_LeafGreen))
+
+### Kanto starter research quest
+
+Implemented on 2026-12-28, in EarthBrown builds only.
+
+1. **Aide.** After the first League clear, a research aide on the ground floor of Fuchsia City's east gatehouse (Route 15 west entrance, tile 4,4) offers a chance to assist Professor Oak. The requirement is **150 distinct species registered as caught** in the National Pokédex. Below that, the aide states the current count and the requirement. Seen-only entries and repeat catches do not count. [Aide script](../data/maps/Route15_WestEntrance_1F/scripts.inc)
+2. **Letter.** At 150 the aide hands over the Letter of Recommendation (Key Items, shown as `REC. LETTER`). Issuance is recorded only once the letter is in the Bag, so a full pocket can be retried.
+3. **Oak.** Professor Oak, in his lab in Pallet Town, takes the letter and offers the two unchosen starters at level 5 as separate one-time gifts, in either order. The saved opening choice decides which two, so an evolved or released original makes no difference. A gift counts as claimed once it reaches the party or a PC box. Declining it or having no room leaves it available. Oak says a completion line once, after the second gift, and then returns to the usual conversation. [Oak script](../data/maps/PalletTown_ProfessorOaksLab/scripts.inc)
+
+Flag and item allocations are in the [compatibility document](earthbrown-compatibility.md).
+
+**Route to 150 on one save.** For each opening choice, `python tests/starterresearch/reachability.py` counts 157 species without trading or Johto, before either of Oak's gifts, a margin of 7:
+
+1. Clear the League, then obtain the National Pokédex and access to the later Sevii Islands.
+2. Catch the 130 wild species in the merged encounter tables.
+3. Keep the chosen starter and evolve it twice.
+4. Evolve by level: Butterfree, Beedrill, Pidgeot, Dodrio, Rhydon, Dragonite, Furret, Ledian, Ariados, Xatu, Flaaffy, Ampharos, Azumarill, Skiploom, Jumpluff, Quagsire, Forretress, Ursaring, Piloswine, Octillery, Houndoom, Donphan, Pupitar and Tyranitar.
+
+Other gifts, fossils, the Dojo choice, static legendaries, trades, evolution stones, friendship and breeding are left out of the count. The count comes from source data and has not been played through.
+
+**Test results (2026-12-28).** `python tests/starterresearch/run.py` passed all 24 jobs (601 checks) in mGBA 0.11.0 for all three opening choices, including both claim orders, the 149/150 and pre-League gates, a full Bag, full party, and full party and PC, and save and reload at each stage. The opening choice and rival starter match stock FireRed 1.1 in all three cases. The test drives the opening and NPC conversations with button input, but sets up the rest by script: it warps between maps, reaches the League clear through the Hall of Fame room without battling the Elite Four, writes Pokédex entries directly, and fills or frees the Bag, party and PC in memory. Real hardware, link trades and Pal Park migration of the gift Pokémon are untested.
 
 ## Milestone 3 — Make a small Johto chapter playable
 

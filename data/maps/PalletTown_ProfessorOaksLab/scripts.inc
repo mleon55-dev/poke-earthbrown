@@ -567,6 +567,13 @@ PalletTown_ProfessorOaksLab_EventScript_RivalChoseStarter::
 PalletTown_ProfessorOaksLab_EventScript_ProfOak::
 	lock
 	faceplayer
+.ifdef EARTHBROWN
+	goto_if_set FLAG_EB_DELIVERED_REC_LETTER, PalletTown_ProfessorOaksLab_EventScript_ResearchGifts
+	checkitem ITEM_REC_LETTER
+	goto_if_eq VAR_RESULT, TRUE, PalletTown_ProfessorOaksLab_EventScript_ReceiveLetter
+@ Oak's retail conversation, also reached when there is nothing to give.
+PalletTown_ProfessorOaksLab_EventScript_ProfOakStory::
+.endif
 	goto_if_set SHOWED_OAK_COMPLETE_DEX, PalletTown_ProfessorOaksLab_EventScript_OakJustShownCompleteDex
 	goto_if_eq VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB, 9, PalletTown_ProfessorOaksLab_EventScript_RatePokedex
 	goto_if_eq VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB, 8, PalletTown_ProfessorOaksLab_EventScript_MonsAroundWorldWait
@@ -1299,3 +1306,104 @@ PalletTown_ProfessorOaksLab_EventScript_RightSignAlt::
 	msgbox PalletTown_ProfessorOaksLab_Text_AllMonTypesHaveStrongAndWeakPoints
 	releaseall
 	end
+
+.ifdef EARTHBROWN
+@ The aide's letter opens one gift each of the two starters not chosen at the
+@ start. VAR_TEMP_1 holds the offered species; nothing else in the lab needs it
+@ after the starter scene.
+PalletTown_ProfessorOaksLab_EventScript_ReceiveLetter::
+	msgbox PalletTown_ProfessorOaksLab_Text_OakReadsLetter
+	removeitem ITEM_REC_LETTER
+	setflag FLAG_EB_DELIVERED_REC_LETTER
+	call_if_eq VAR_STARTER_MON, 0, PalletTown_ProfessorOaksLab_EventScript_SkipBulbasaurGift
+	call_if_eq VAR_STARTER_MON, 1, PalletTown_ProfessorOaksLab_EventScript_SkipSquirtleGift
+	call_if_eq VAR_STARTER_MON, 2, PalletTown_ProfessorOaksLab_EventScript_SkipCharmanderGift
+	msgbox PalletTown_ProfessorOaksLab_Text_OakHasTwoMonForYou
+	goto PalletTown_ProfessorOaksLab_EventScript_ResearchGifts
+
+PalletTown_ProfessorOaksLab_EventScript_SkipBulbasaurGift::
+	setflag FLAG_EB_OAK_GIFT_BULBASAUR
+	return
+
+PalletTown_ProfessorOaksLab_EventScript_SkipCharmanderGift::
+	setflag FLAG_EB_OAK_GIFT_CHARMANDER
+	return
+
+PalletTown_ProfessorOaksLab_EventScript_SkipSquirtleGift::
+	setflag FLAG_EB_OAK_GIFT_SQUIRTLE
+	return
+
+@ Offers each unclaimed gift in turn. Saying no to all of them leaves them
+@ waiting and carries on with Oak's usual conversation.
+PalletTown_ProfessorOaksLab_EventScript_ResearchGifts::
+	goto_if_unset FLAG_EB_OAK_GIFT_BULBASAUR, PalletTown_ProfessorOaksLab_EventScript_OfferBulbasaur
+	goto_if_unset FLAG_EB_OAK_GIFT_CHARMANDER, PalletTown_ProfessorOaksLab_EventScript_OfferCharmander
+	goto_if_unset FLAG_EB_OAK_GIFT_SQUIRTLE, PalletTown_ProfessorOaksLab_EventScript_OfferSquirtle
+	goto PalletTown_ProfessorOaksLab_EventScript_ProfOakStory
+
+PalletTown_ProfessorOaksLab_EventScript_OfferBulbasaur::
+	setvar VAR_TEMP_1, SPECIES_BULBASAUR
+	call PalletTown_ProfessorOaksLab_EventScript_AskResearchGift
+	goto_if_eq VAR_RESULT, YES, PalletTown_ProfessorOaksLab_EventScript_GiveResearchGift
+	goto_if_unset FLAG_EB_OAK_GIFT_CHARMANDER, PalletTown_ProfessorOaksLab_EventScript_OfferCharmander
+	goto_if_unset FLAG_EB_OAK_GIFT_SQUIRTLE, PalletTown_ProfessorOaksLab_EventScript_OfferSquirtle
+	goto PalletTown_ProfessorOaksLab_EventScript_DeclineResearchGift
+
+PalletTown_ProfessorOaksLab_EventScript_OfferCharmander::
+	setvar VAR_TEMP_1, SPECIES_CHARMANDER
+	call PalletTown_ProfessorOaksLab_EventScript_AskResearchGift
+	goto_if_eq VAR_RESULT, YES, PalletTown_ProfessorOaksLab_EventScript_GiveResearchGift
+	goto_if_unset FLAG_EB_OAK_GIFT_SQUIRTLE, PalletTown_ProfessorOaksLab_EventScript_OfferSquirtle
+	goto PalletTown_ProfessorOaksLab_EventScript_DeclineResearchGift
+
+PalletTown_ProfessorOaksLab_EventScript_OfferSquirtle::
+	setvar VAR_TEMP_1, SPECIES_SQUIRTLE
+	call PalletTown_ProfessorOaksLab_EventScript_AskResearchGift
+	goto_if_eq VAR_RESULT, YES, PalletTown_ProfessorOaksLab_EventScript_GiveResearchGift
+	goto PalletTown_ProfessorOaksLab_EventScript_DeclineResearchGift
+
+PalletTown_ProfessorOaksLab_EventScript_AskResearchGift::
+	showmonpic VAR_TEMP_1, 10, 3
+	bufferspeciesname STR_VAR_1, VAR_TEMP_1
+	msgbox PalletTown_ProfessorOaksLab_Text_OakWillYouTakeMon, MSGBOX_YESNO
+	hidemonpic
+	return
+
+PalletTown_ProfessorOaksLab_EventScript_DeclineResearchGift::
+	msgbox PalletTown_ProfessorOaksLab_Text_OakMonCanWait
+	goto PalletTown_ProfessorOaksLab_EventScript_ProfOakStory
+
+@ The gift's flag is set only once it is in the party or PC.
+PalletTown_ProfessorOaksLab_EventScript_GiveResearchGift::
+	givemon VAR_TEMP_1, 5
+	goto_if_eq VAR_RESULT, 2, EventScript_NoMoreRoomForPokemon
+	copyvar VAR_TEMP_2, VAR_RESULT  @ 0: party, 1: PC
+	call_if_eq VAR_TEMP_1, SPECIES_BULBASAUR, PalletTown_ProfessorOaksLab_EventScript_SkipBulbasaurGift
+	call_if_eq VAR_TEMP_1, SPECIES_CHARMANDER, PalletTown_ProfessorOaksLab_EventScript_SkipCharmanderGift
+	call_if_eq VAR_TEMP_1, SPECIES_SQUIRTLE, PalletTown_ProfessorOaksLab_EventScript_SkipSquirtleGift
+	bufferspeciesname STR_VAR_1, VAR_TEMP_1
+	message PalletTown_ProfessorOaksLab_Text_ReceivedMonFromOak
+	waitmessage
+	playfanfare MUS_OBTAIN_KEY_ITEM
+	waitfanfare
+	msgbox Text_GiveNicknameToThisMon, MSGBOX_YESNO
+	goto_if_eq VAR_TEMP_2, 1, PalletTown_ProfessorOaksLab_EventScript_ResearchGiftInPC
+	goto_if_eq VAR_RESULT, NO, PalletTown_ProfessorOaksLab_EventScript_AfterResearchGift
+	call EventScript_GetGiftMonPartySlot
+	call EventScript_ChangePokemonNickname
+	goto PalletTown_ProfessorOaksLab_EventScript_AfterResearchGift
+
+PalletTown_ProfessorOaksLab_EventScript_ResearchGiftInPC::
+	call_if_eq VAR_RESULT, YES, EventScript_NameReceivedBoxMon
+	call EventScript_TransferredToPC
+	goto PalletTown_ProfessorOaksLab_EventScript_AfterResearchGift
+
+PalletTown_ProfessorOaksLab_EventScript_AfterResearchGift::
+	goto_if_unset FLAG_EB_OAK_GIFT_BULBASAUR, PalletTown_ProfessorOaksLab_EventScript_ResearchGiftEnd
+	goto_if_unset FLAG_EB_OAK_GIFT_CHARMANDER, PalletTown_ProfessorOaksLab_EventScript_ResearchGiftEnd
+	goto_if_unset FLAG_EB_OAK_GIFT_SQUIRTLE, PalletTown_ProfessorOaksLab_EventScript_ResearchGiftEnd
+	msgbox PalletTown_ProfessorOaksLab_Text_OakResearchComplete
+PalletTown_ProfessorOaksLab_EventScript_ResearchGiftEnd::
+	release
+	end
+.endif

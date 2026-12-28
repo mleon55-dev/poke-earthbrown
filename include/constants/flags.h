@@ -1222,11 +1222,14 @@
 #define FLAG_HIDDEN_ITEM_SSANNE_EXTERIOR_LAVA_COOKIE                       (FLAG_HIDDEN_ITEMS_START + 190)
 
 // Unused hidden item flags
-#define FLAG_UNUSED_0x4A7               0x4A7 // Unused Flag
-#define FLAG_UNUSED_0x4A8               0x4A8 // Unused Flag
-#define FLAG_UNUSED_0x4A9               0x4A9 // Unused Flag
-#define FLAG_UNUSED_0x4AA               0x4AA // Unused Flag
-#define FLAG_UNUSED_0x4AB               0x4AB // Unused Flag
+// EarthBrown research quest. Retail leaves these unused.
+#define FLAG_EB_GOT_REC_LETTER          0x4A7 // The aide's letter reached the Bag
+#define FLAG_EB_DELIVERED_REC_LETTER    0x4A8 // Oak took it and opened the gifts
+// Set for the gift once it is in the party or PC. Delivery sets the one for the
+// opening starter, which Oak never offers.
+#define FLAG_EB_OAK_GIFT_BULBASAUR      0x4A9
+#define FLAG_EB_OAK_GIFT_CHARMANDER     0x4AA
+#define FLAG_EB_OAK_GIFT_SQUIRTLE       0x4AB
 #define FLAG_UNUSED_0x4AC               0x4AC // Unused Flag
 #define FLAG_UNUSED_0x4AD               0x4AD // Unused Flag
 #define FLAG_UNUSED_0x4AE               0x4AE // Unused Flag

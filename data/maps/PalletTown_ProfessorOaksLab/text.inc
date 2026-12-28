@@ -355,3 +355,30 @@ PalletTown_ProfessorOaksLab_Text_RivalIllCompleteThePokedex::
     .string "ONE ISLAND first…\p"
     .string "Anyways, I'm outta here!$"
 
+.ifdef EARTHBROWN
+PalletTown_ProfessorOaksLab_Text_OakReadsLetter::
+    .string "OAK: What's this? A letter from\n"
+    .string "one of my AIDES?\p"
+    .string "{PLAYER}, your research is\n"
+    .string "outstanding!\p"
+    .string "I'd be glad to have you as my\n"
+    .string "research assistant.$"
+
+PalletTown_ProfessorOaksLab_Text_OakHasTwoMonForYou::
+    .string "A researcher should know more\n"
+    .string "than one partner.\p"
+    .string "I've set aside two POKéMON for\n"
+    .string "you.$"
+
+PalletTown_ProfessorOaksLab_Text_OakWillYouTakeMon::
+    .string "OAK: Will you take {STR_VAR_1}\n"
+    .string "with you now?$"
+
+PalletTown_ProfessorOaksLab_Text_OakMonCanWait::
+    .string "OAK: There's no hurry. I'll look\n"
+    .string "after them until you're ready.$"
+
+PalletTown_ProfessorOaksLab_Text_OakResearchComplete::
+    .string "OAK: That's both of them. Take\n"
+    .string "good care of them, {PLAYER}!$"
+.endif

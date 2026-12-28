@@ -357,6 +357,7 @@
 #define ITEM_HM08 346
 #define ITEM_15B 347
 #define ITEM_15C 348
+#define ITEM_REC_LETTER ITEM_15B // EarthBrown: unused in retail Generation III
 
 #define ITEM_TM01_FOCUS_PUNCH ITEM_TM01
 #define ITEM_TM02_DRAGON_CLAW ITEM_TM02

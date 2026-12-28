@@ -1,6 +1,56 @@
+.equ RESEARCH_REQUIRED_CAUGHT, 150
+
 Route15_WestEntrance_1F_MapScripts::
 	.byte 0
 
 Route15_WestEntrance_1F_EventScript_Guard::
 	msgbox Route15_WestEntrance_1F_Text_OaksAideCameByHere, MSGBOX_NPC
 	end
+
+.ifdef EARTHBROWN
+@ Gives the Letter of Recommendation after the League at 150 caught species.
+Route15_WestEntrance_1F_EventScript_ResearchAide::
+	lock
+	faceplayer
+	goto_if_unset FLAG_SYS_GAME_CLEAR, Route15_WestEntrance_1F_EventScript_ResearchNotYet
+	goto_if_set FLAG_EB_DELIVERED_REC_LETTER, Route15_WestEntrance_1F_EventScript_ResearchAccepted
+	goto_if_set FLAG_EB_GOT_REC_LETTER, Route15_WestEntrance_1F_EventScript_TakeLetterToOak
+	setvar VAR_0x8004, 1  @ National Dex
+	specialvar VAR_RESULT, GetPokedexCount
+	buffernumberstring STR_VAR_1, VAR_0x8006  @ caught
+	buffernumberstring STR_VAR_2, RESEARCH_REQUIRED_CAUGHT
+	goto_if_lt VAR_0x8006, RESEARCH_REQUIRED_CAUGHT, Route15_WestEntrance_1F_EventScript_ResearchNotEnough
+	msgbox Route15_WestEntrance_1F_Text_ResearchQualified
+	checkitemspace ITEM_REC_LETTER
+	goto_if_eq VAR_RESULT, FALSE, Route15_WestEntrance_1F_EventScript_NoRoomForLetter
+	giveitem_msg Route15_WestEntrance_1F_Text_ReceivedLetter, ITEM_REC_LETTER
+	setflag FLAG_EB_GOT_REC_LETTER
+	msgbox Route15_WestEntrance_1F_Text_TakeLetterToOak
+	release
+	end
+
+Route15_WestEntrance_1F_EventScript_ResearchNotYet::
+	msgbox Route15_WestEntrance_1F_Text_ResearchNotYet
+	release
+	end
+
+Route15_WestEntrance_1F_EventScript_ResearchNotEnough::
+	msgbox Route15_WestEntrance_1F_Text_ResearchNotEnough
+	release
+	end
+
+Route15_WestEntrance_1F_EventScript_NoRoomForLetter::
+	msgbox Route15_WestEntrance_1F_Text_NoRoomForLetter
+	release
+	end
+
+Route15_WestEntrance_1F_EventScript_TakeLetterToOak::
+	msgbox Route15_WestEntrance_1F_Text_TakeLetterToOak
+	release
+	end
+
+Route15_WestEntrance_1F_EventScript_ResearchAccepted::
+	msgbox Route15_WestEntrance_1F_Text_ResearchAccepted
+	release
+	end
+.endif
