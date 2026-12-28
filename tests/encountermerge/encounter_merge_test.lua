@@ -1,15 +1,16 @@
 -- Wild encounter merge test, autorun inside mGBA 0.11. run.py prepends a CFG
 -- table (symbols, stub bytes, maps or walks for this job, log and shot folder).
 --
--- Encounters come from walking in grass or on cave floor with button input, so
--- they go through the game's own step handling, land table lookup and battle
--- setup. The one thing controlled is the 0-99 land slot roll, replaced right
--- after Random() returns it. Game functions are called to build the starting
--- state (party, warp, Safari mode), and flags and variables are written so that
--- no trainer interrupts and a walk has the badges it needs.
+-- Encounters come from walking in grass or on cave floor, surfing or casting a
+-- rod with button input, so they go through the game's own step or item
+-- handling, table lookup and battle setup. The things controlled are the 0-99
+-- slot roll and, for Surf and fishing, the level roll, each replaced right after
+-- Random() returns it. Game functions are called to build the starting state
+-- (party, Bag, warp, Safari mode), and flags, variables and the registered item
+-- are written so that no trainer interrupts and a walk has what it needs.
 
 local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
-local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
+local A, B, SELECT, START, RIGHT, LEFT, UP, DOWN = 1, 2, 4, 8, 16, 32, 64, 128
 local KEYS = {U = UP, D = DOWN, L = LEFT, R = RIGHT}
 local S = CFG.sym
 
@@ -21,6 +22,8 @@ local FLAGS_OFFSET, VARS_OFFSET = 0x0EE0, 0x1000
 local TRAINER_FLAG_FIRST, TRAINER_FLAG_BYTES = 0x500 // 8, 0x300 // 8
 local FLAG_BADGE01_GET = 0x820
 local VAR_REPEL_STEP_COUNT = 0x4020
+local REGISTERED_ITEM_OFFSET = 0x0296 -- SaveBlock1.registeredItem
+local PLAYER_SURFING = 0x08 -- PLAYER_AVATAR_FLAG_SURFING
 
 local out = assert(io.open(CFG.log, "w"))
 local function log(key, value)
@@ -95,12 +98,19 @@ end
 -- The controlled slot roll
 ---------------------------------------------------------------------------
 local forced, rolls = nil, 0
+local forcedBy, rolled = {}, {water = 0, fishing = 0, level = 0}
 
 local function watchRolls()
     emu:setBreakpoint(function()
         rolls = rolls + 1
         if forced then emu:writeRegister("r0", forced) end
     end, CFG.rollAddress)
+    for site, address in pairs(CFG.rollAddresses) do
+        emu:setBreakpoint(function()
+            rolled[site] = rolled[site] + 1
+            if forcedBy[site] then emu:writeRegister("r0", forcedBy[site]) end
+        end, address)
+    end
 end
 
 -- How many of the 100 possible rolls pick each slot, asked of the ROM itself.
@@ -114,6 +124,26 @@ local function measureWeights()
     end
     forced = nil
     log("weights", table.concat(counts, ","))
+
+    counts = {0, 0, 0, 0, 0}
+    for roll = 0, 99 do
+        forcedBy.water = roll
+        local slot = call("ChooseWildMonIndex_WaterRock") & 0xFF
+        counts[slot + 1] = counts[slot + 1] + 1
+    end
+    forcedBy.water = nil
+    log("weights_water", table.concat(counts, ","))
+
+    counts = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+    for rod = 0, 2 do
+        for roll = 0, 99 do
+            forcedBy.fishing = roll
+            local slot = call("ChooseWildMonIndex_Fishing", rod) & 0xFF
+            counts[slot + 1] = counts[slot + 1] + 1
+        end
+    end
+    forcedBy.fishing = nil
+    log("weights_fishing", table.concat(counts, ","))
 end
 
 ---------------------------------------------------------------------------
@@ -344,6 +374,138 @@ local function walk(w)
 end
 
 ---------------------------------------------------------------------------
+-- Surf and fishing
+---------------------------------------------------------------------------
+local function surfing()
+    return (emu:read8(S.gPlayerAvatar) & PLAYER_SURFING) ~= 0
+end
+
+local function awaitBattle()
+    waitFor("wild battle", 3000, function()
+        return inBattle() and isCb2("BattleMainCB2") and emu:read16(S.gBattleMons + 0x58) ~= 0
+    end)
+end
+
+local function snapshotRolls()
+    return {land = rolls, water = rolled.water, fishing = rolled.fishing, level = rolled.level}
+end
+
+-- Species, level and which slot roll fired: "water" or "fishing" alone is the
+-- expected answer. Each encounter must also roll exactly one level.
+local function logBattle(tag, before)
+    local species = emu:read16(S.gBattleMons + 0x58)
+    local level = emu:read8(S.gBattleMons + 0x58 + 0x2A)
+    check(rolled.level == before.level + 1, "the level was not rolled once")
+    local used = {}
+    if rolls > before.land then used[#used + 1] = "land" end
+    if rolled.water > before.water then used[#used + 1] = "water" end
+    if rolled.fishing > before.fishing then used[#used + 1] = "fishing" end
+    log("aq_" .. tag, species .. ":" .. level .. ":" .. table.concat(used, "+"))
+end
+
+-- Surf to and fro one tile at a time until a battle starts.
+local function surfMeet(cast, m)
+    forcedBy.water, forcedBy.level = cast.roll, cast.level
+    local before = snapshotRolls()
+    emu:write16(S.gBattleMons + 0x58, 0)
+    local key, started = RIGHT, false
+    for _ = 1, 6000 do
+        if inBattle() or not isCb2("CB2_Overworld") then started = true break end
+        if idle() then
+            local x = pos()
+            if x <= m.left then key = RIGHT elseif x >= m.right then key = LEFT end
+            emu:setKeys(key)
+            for _ = 1, 16 do
+                wait(1)
+                if pos() ~= x or not idle() then break end
+            end
+            emu:setKeys(0)
+        end
+        wait(2)
+    end
+    check(started, "no wild encounter while surfing")
+    awaitBattle()
+    forcedBy.water, forcedBy.level = nil, nil
+    check(map() == m.id and select(2, pos()) == m.y and surfing(), "left the water row on " .. m.name)
+    logBattle(cast.tag, before)
+end
+
+local function face(direction)
+    emu:setKeys(KEYS[direction])
+    wait(4)
+    emu:setKeys(0)
+    wait(30)
+end
+
+-- Cast the registered rod until something bites, then press A on the hook.
+local function fish(cast)
+    emu:write16(sb1() + REGISTERED_ITEM_OFFSET, cast.rod)
+    forcedBy.fishing, forcedBy.level = cast.roll, cast.level
+    local before = snapshotRolls()
+    emu:write16(S.gBattleMons + 0x58, 0)
+    local x, y = pos()
+    for attempt = 1, 40 do
+        settle()
+        press(SELECT, 60)
+        check(not idle(), "the rod was not cast")
+        -- On a hook the field controls unlock a moment before the battle
+        -- transition, so only an idle field with no slot roll means no bite.
+        for i = 1, 2400 do
+            if rolled.fishing > before.fishing or idle() then break end
+            if i % 20 == 0 then press(A, 2) else wait(1) end
+        end
+        if rolled.fishing > before.fishing then
+            awaitBattle()
+            forcedBy.fishing, forcedBy.level = nil, nil
+            logBattle(cast.tag, before)
+            return attempt
+        end
+        local cx, cy = pos()
+        check(rolled.fishing == before.fishing and cx == x and cy == y, "a cast without a bite changed something")
+    end
+    check(false, "no bite in 40 casts")
+end
+
+-- Try the Surf prompt where the party cannot Surf.
+local function refuseSurf(s)
+    local x, y = pos()
+    face(s.face)
+    for _ = 1, 8 do press(A, 40) end
+    for _ = 1, 8 do press(B, 20) end
+    settle()
+    local cx, cy = pos()
+    log("nosurf_" .. s.name, (cx == x and cy == y and not surfing()) and "stayed" or "surfed")
+end
+
+local function aquatic(s)
+    call("SetMonMoveSlot", S.gPlayerParty, s.noSurf and MOVE_PSYCHIC or MOVE_SURF, 2)
+    local arrived, step = walk(s)
+    closeScripts()
+    local x, y = pos()
+    check(arrived and map() == s.id and x == s.goalX and y == s.goalY,
+          s.name .. " did not reach its spot, stopped at step " .. step)
+    log("spot_" .. s.name, "arrived:" .. (surfing() and 1 or 0))
+    setRepel(0)
+    if s.noSurf then refuseSurf(s) end
+    if s.method == "fish" then face(s.face) end
+    emu:screenshot(CFG.dir .. "/spot_" .. s.name .. ".png")
+    local casts = 0
+    for _, cast in ipairs(s.casts) do
+        if s.method == "surf" then
+            surfMeet(cast, s.meet)
+        else
+            casts = casts + fish(cast)
+        end
+        if cast.shot then
+            wait(600)
+            emu:screenshot(CFG.dir .. "/" .. cast.tag .. ".png")
+        end
+        runAway()
+    end
+    if s.method == "fish" then log("casts_" .. s.name, casts) end
+end
+
+---------------------------------------------------------------------------
 local function run()
     newGame()
     call("ZeroPlayerPartyMons")
@@ -353,6 +515,7 @@ local function run()
     end
     defeatTrainers()
     measureWeights()
+    for _, rod in ipairs(CFG.rods) do call("AddBagItem", rod, 1) end
 
     for _, m in ipairs(CFG.maps) do
         warpTo(m.id, m.x, m.y)
@@ -367,6 +530,8 @@ local function run()
         end
         if m.safari then call("ExitSafariMode") end
     end
+
+    for _, s in ipairs(CFG.spots) do aquatic(s) end
 
     for _, w in ipairs(CFG.walks) do
         local arrived, step = walk(w)

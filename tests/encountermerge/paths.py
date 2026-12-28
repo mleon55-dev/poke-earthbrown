@@ -74,13 +74,15 @@ class Paths:
             pos = pos[0], pos[1] + 1
         return (name, pos) if self.open_tile(tiles, pos, moves) else None
 
-    def find(self, start, goal_map, goals, moves=(), maps=None):
+    def find(self, start, goal_map, goals, moves=(), maps=None, land_start=False):
         """Steps from start to any goal tile. start is (map, entrance), where the
         entrance is a warp number or the direction of a map connection.
 
         Returns (start position, steps, goal position), or None. A step is
         [kind, key, map, x, y]; kind is move, warp, fall, surf, cut, strength, push
         or statue. A fall step adds the tile to step back to before breaking the ice. maps limits which maps may be entered.
+        land_start drops water tiles from a connection's entrance, so a path into
+        water has to use Surf.
         """
         name, entrance = start
         data, tiles = self.load(name)
@@ -90,6 +92,8 @@ class Paths:
             starts = [(where[0], where[1] + 1) if tiles[where][0] else where]
         else:
             starts = self.world.entry(name, entrance)
+            if land_start:
+                starts = [pos for pos in starts if not self.water(tiles[pos])]
         moves = set(moves)
         walls, _, boulders = self.objects(name)
         parents = {(name, pos, tiles[pos][1] % 15, False, frozenset(), frozenset(boulders)): None

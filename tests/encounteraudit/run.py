@@ -35,14 +35,16 @@ CURRENT_BEGIN = "<!-- BEGIN CURRENT (python tests/encounteraudit/run.py --write)
 CURRENT_END = "<!-- END CURRENT -->"
 
 # EarthBrown overrides that were already in the game at the baseline audit.
-BASELINE_OVERRIDES = {"MAP_SIX_ISLAND_ALTERING_CAVE"}
+BASELINE_OVERRIDES = {("MAP_SIX_ISLAND_ALTERING_CAVE", "land_mons")}
 # Species the merge batches have added since. See earthbrown-encounter-merge-plan.md.
 BATCH1 = {"SANDSHREW", "BELLSPROUT", "VULPIX"}
 BATCH2 = {"SANDSLASH", "WEEPINBELL", "SLOWPOKE", "SLOWBRO", "MAGMAR", "PINSIR", "MISDREAVUS",
           "SNEASEL", "MUK"}
-MERGED = BATCH1 | BATCH2
-BATCH1_OVERRIDES = {"MAP_ROUTE4", "MAP_ROUTE7", "MAP_ROUTE8", "MAP_ROUTE24", "MAP_ROUTE25"}
-# The projected total once every row of the merge plan is in.
+BATCH3 = {"STARYU", "MARILL", "REMORAID", "MANTINE", "KINGLER"}  # Surf and fishing
+MERGED = BATCH1 | BATCH2 | BATCH3
+BATCH1_OVERRIDES = {(name, "land_mons") for name in
+                    ("MAP_ROUTE4", "MAP_ROUTE7", "MAP_ROUTE8", "MAP_ROUTE24", "MAP_ROUTE25")}
+# The total once every row of the merge plan is in.
 TARGET = 130
 
 
@@ -109,6 +111,10 @@ MAP_GATE = [
     ("M13", r"SEVEN_ISLAND_TANOBY_RUINS_.*_CHAMBER"),
     ("M14", r"CERULEAN_CAVE_.*"),
 ]
+
+# Maps whose rods work from the shore before the rest of the map opens.
+# tile_claims asserts that Route 19 can be fished without Surf.
+SHORE_FISHING_GATE = {"MAP_ROUTE19": "M06"}
 
 # Extra requirement shown next to a location.
 MAP_NOTES = [
@@ -259,6 +265,14 @@ def map_gate(map_id):
     return found[0]
 
 
+def table_gate(map_id, method):
+    """Earliest milestone at which this map's method can produce an encounter."""
+    where = map_gate(map_id)
+    if method.endswith("Rod"):
+        where = SHORE_FISHING_GATE.get(map_id, where)
+    return max(where, METHODS[method][2], key=RANK.get)
+
+
 def map_note(map_id):
     short = map_id.replace("MAP_", "")
     for pattern, note in MAP_NOTES:
@@ -283,11 +297,11 @@ def override(entry, field, earthbrown):
     """The table the given build compiles for one field of one entry.
 
     earthbrown is False for retail, True for current EarthBrown, or a set of the
-    maps whose overrides apply.
+    (map, field) overrides that apply.
     """
-    use = earthbrown if isinstance(earthbrown, bool) else entry["map"] in earthbrown
-    if use and field == "land_mons" and "earthbrown_land_mons" in entry:
-        return entry["earthbrown_land_mons"]
+    use = earthbrown if isinstance(earthbrown, bool) else (entry["map"], field) in earthbrown
+    if use and "earthbrown_" + field in entry:
+        return entry["earthbrown_" + field]
     return entry[field]
 
 
@@ -448,6 +462,11 @@ def tile_claims(world):
 
     check(grass("MAP_ROUTE16", "right", {"cut"}), "Route 16 grass should need only Cut")
     check(not grass("MAP_ROUTE16", "right", set()), "Route 16 grass should need Cut")
+    # Route 19's beach is reached from Fuchsia and faces the water.
+    water = set(world.encounter_tiles("MAP_ROUTE19", "Super Rod"))
+    beach = world.reachable("MAP_ROUTE19", "up", set())
+    check(any((x + dx, y + dy) in water for x, y in beach for dx, dy, _ in STEPS),
+          "Route 19 should be fishable from the shore without Surf")
     outcast = "MAP_SIX_ISLAND_OUTCAST_ISLAND"
     check((world.entry(outcast, 0)[0][0], world.entry(outcast, 0)[0][1] + 1)
           in world.reachable(outcast, "down", {"surf"}), "Altering Cave should be reachable by Surf")
@@ -463,7 +482,7 @@ def unreachable_reason(world, map_id, method):
     """Why a table entry can never produce an encounter, or None."""
     if not world.encounter_tiles(map_id, method):
         return "no encounter tile on the map"
-    gate = max(map_gate(map_id), METHODS[method][2], key=RANK.get)
+    gate = table_gate(map_id, method)
     if map_id == "MAP_SSANNE_EXTERIOR" and RANK[gate] >= RANK["M04"]:
         return "the ship has left before this method is obtainable"
     return None
@@ -483,7 +502,7 @@ class Availability:
         self.species = {r[2] for r in self.live}
 
     def gate(self, row):
-        return max(map_gate(row[0]), METHODS[row[1]][2], key=RANK.get)
+        return table_gate(row[0], row[1])
 
     def earliest(self, species):
         rows = [r for r in self.live if r[2] == species]
@@ -806,10 +825,15 @@ def generate():
     current_block, current_count = current_coverage(world, encounters, eb, union | eb.species)
     expected = {"eb": json_slots(encounters, "FireRed", earthbrown=True),
                 "fr": json_slots(encounters, "FireRed")}
-    summary = "baseline %d species, current %d: gained %s, lost none\n%s" % (
-        len(eb.species), current_count, ", ".join(pretty(s) for s in sorted(MERGED, key=dex_key)),
-        "batch 2 against the %d-species first batch: gained %s, lost none, no gate later" % (
-            len(eb.species) + len(BATCH1), ", ".join(pretty(s) for s in sorted(BATCH2, key=dex_key))))
+    def listed(species):
+        return ", ".join(pretty(s) for s in sorted(species, key=dex_key))
+
+    summary = "\n".join([
+        "baseline %d species, current %d: gained %s, lost none" % (len(eb.species), current_count, listed(MERGED)),
+        "batch 2 against the %d-species first batch: gained %s, lost none, no gate later"
+        % (len(eb.species) + len(BATCH1), listed(BATCH2)),
+        "batch 3 against the %d-species second batch: gained %s, lost none, no gate later"
+        % (len(eb.species) + len(BATCH1) + len(BATCH2), listed(BATCH3))])
     return "\n".join(out), current_block, expected, summary
 
 
@@ -823,21 +847,25 @@ def compare(before, after, expected, since):
 
 
 def current_coverage(world, encounters, baseline, target):
-    """Compare EarthBrown as it builds now with the baseline and the first batch."""
+    """Compare EarthBrown as it builds now with the baseline and the earlier batches."""
     batch1 = Availability(world, build(encounters, "FireRed",
                                        earthbrown=BASELINE_OVERRIDES | BATCH1_OVERRIDES)[0])
+    # Batches 1 and 2 are every land override; batch 3 is the water and fishing ones.
+    land = {(e["map"], "land_mons") for e in encounters if "earthbrown_land_mons" in e}
+    batch2 = Availability(world, build(encounters, "FireRed", earthbrown=land)[0])
     rows, extra = build(encounters, "FireRed", earthbrown=True)
     now = Availability(world, rows)
     compare(baseline, batch1, BATCH1, "the baseline")
-    compare(batch1, now, BATCH2, "the first batch")
+    compare(batch1, batch2, BATCH2, "the first batch")
+    compare(batch2, now, BATCH3, "the second batch")
     compare(baseline, now, MERGED, "the baseline")
     gained = now.species - baseline.species
-    check(len(target) == TARGET, "projected target changed: %d" % len(target))
+    check(len(target) == TARGET and now.species == target, "merge total changed: %d" % len(now.species))
     check({r[2] for r in rows + extra} == now.species, "a current species exists only in unusable entries")
 
-    out = ["| Counting rule | Baseline | After batch 1 | Current | Projected |", "| --- | --- | --- | --- | --- |",
+    out = ["| Counting rule | Baseline | After batch 1 | After batch 2 | Current |", "| --- | --- | --- | --- | --- |",
            "| Species catchable in the wild, normal offline play | %d | %d | %d | %d |"
-           % (len(baseline.species), len(batch1.species), len(now.species), len(target)),
+           % (len(baseline.species), len(batch1.species), len(batch2.species), len(now.species)),
            "", "Gained: %s. Lost: none. No species' earliest gate moved later. Still missing: %s."
            % (", ".join(pretty(s) for s in sorted(gained, key=dex_key)),
               ", ".join(pretty(s) for s in sorted(target - now.species, key=dex_key)) or "none"), ""]

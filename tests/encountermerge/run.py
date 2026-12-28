@@ -9,14 +9,24 @@ On every map a merge batch has edited, each of the 12 land slots is met by
 walking in the grass or on the cave floor of a new game, in both ROMs. The one
 thing controlled is the 0-99 land slot roll. Expected results are the retail
 FireRed table from wild_encounters.json for stock, and that table with INTENDED
-applied for EarthBrown, so a mistake in EarthBrown's data does not become the
+(land) or AQUA_INTENDED (Surf and fishing) applied for EarthBrown, so a mistake in EarthBrown's data does not become the
 expectation. The Safari Zone table is met in Safari battles. Three unedited
 floors are checked too, for species that left a neighboring floor.
 
 The stock results are then judged once against EarthBrown's expectations, and
 every merged slot must be rejected.
 
-Setup that skips the game: for the slot checks the player is warped straight to
+The aquatic jobs run on both ROMs. Each spot is reached on foot or by Surf with
+button input. On a Surf map the player takes the game's own Surf prompt and
+every slot is met by moving on the water. On a fishing map every slot is met by
+casting the rod registered to SELECT, recasting until a bite, and pressing A on
+the hook message. (Retail FireRed has no timed reel press: after a bite,
+Fishing7 goes straight to the hook message.) The controlled values are the 0-99
+water or fishing slot roll and the level roll, which is set to the lowest level
+and, on each merged slot, also to the highest. Route 19 is fished from the shore
+with no badge and no Pokemon that knows Surf.
+
+Setup that skips the game: for the land slot checks the player is warped straight to
 the encounter row, trainers are marked defeated, the party is one level 100
 Mewtwo, and Safari mode is switched on without paying at the gate.
 
@@ -27,6 +37,11 @@ Pokemon away with a Repel counter until the goal, and then meets the new species
 there. It does not play the story up to that entrance. Batch 1's access is only
 checked from the map layouts.
 
+The aquatic jobs warp a new game to the entrance, mark trainers defeated, give a
+level 100 Mewtwo, set badges 1-5 (none on Route 19), add the three rods to the
+Bag, write the registered item, and use the Repel counter on the way. No story
+flags are set and the story is not played up to the entrance.
+
 mGBA reads its autorun script from qt.ini beside the executable, so this copies
 the portable folder once per job into the work folder and runs those copies.
 Jobs run side by side; use --only to run some of them.
@@ -34,6 +49,7 @@ Jobs run side by side; use --only to run some of them.
 import argparse
 import concurrent.futures
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -59,7 +75,8 @@ paths = load("encountermerge_paths", HERE / "paths.py")
 
 SYMBOLS = """CB2_Overworld BattleMainCB2 gMain gSaveBlock1Ptr sLockFieldControls gQuestLogState gPlayerParty
 gBattleMons gBattleTypeFlags gActionSelectionCursor ZeroPlayerPartyMons ScriptGiveMon SetMonMoveSlot
-SetWarpDestination DoWarp ChooseWildMonIndex_Land EnterSafariMode ExitSafariMode""".split()
+SetWarpDestination DoWarp ChooseWildMonIndex_Land EnterSafariMode ExitSafariMode gPlayerAvatar AddBagItem
+ChooseWildMonIndex_WaterRock ChooseWildMonIndex_Fishing ChooseWildMonLevel""".split()
 
 WEIGHTS = (20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1)
 
@@ -178,6 +195,67 @@ WALKS = [
      "from the front door, with switches and the 3F drop"),
 ]
 
+WATER_WEIGHTS = (60, 30, 5, 4, 1)
+FISHING_WEIGHTS = (70, 30, 60, 20, 20, 40, 40, 15, 4, 1)
+RODS = {"ITEM_OLD_ROD": range(0, 2), "ITEM_GOOD_ROD": range(2, 5), "ITEM_SUPER_ROD": range(5, 10)}
+FIELD = {"surf": "water_mons", "fish": "fishing_mons"}
+SITE = {"surf": "water", "fish": "fishing"}
+# Batch 3. (map, method): {slot: (species, min level, max level)}. Every other slot stays retail.
+AQUA_INTENDED = {
+    ("MAP_VERMILION_CITY", "fish"): {6: ("STARYU", 15, 25)},
+    ("MAP_CINNABAR_ISLAND", "fish"): {6: ("STARYU", 15, 25)},
+    ("MAP_SIX_ISLAND_RUIN_VALLEY", "surf"): {1: ("MARILL", 10, 20)},
+    ("MAP_FIVE_ISLAND_RESORT_GORGEOUS", "fish"): {6: ("REMORAID", 15, 25)},
+    ("MAP_FIVE_ISLAND_WATER_LABYRINTH", "fish"): {6: ("REMORAID", 15, 25)},
+    ("MAP_SEVEN_ISLAND_TANOBY_RUINS", "fish"): {6: ("REMORAID", 15, 25)},
+    ("MAP_SEVEN_ISLAND_TANOBY_RUINS", "surf"): {2: ("MANTINE", 35, 40)},
+    ("MAP_SEVEN_ISLAND_TRAINER_TOWER", "surf"): {2: ("MANTINE", 35, 40)},
+    ("MAP_ROUTE19", "fish"): {8: ("KINGLER", 25, 35)},
+    ("MAP_ROUTE20", "fish"): {8: ("KINGLER", 25, 35)},
+}
+# Species that must still be met with that method, in both ROMs.
+AQUA_RETAINED = {
+    ("MAP_VERMILION_CITY", "fish"): ["MAGIKARP", "HORSEA", "KRABBY", "GYARADOS", "PSYDUCK"],
+    ("MAP_CINNABAR_ISLAND", "fish"): ["MAGIKARP", "HORSEA", "KRABBY", "SEADRA"],
+    ("MAP_SIX_ISLAND_RUIN_VALLEY", "surf"): ["WOOPER"],
+    ("MAP_FIVE_ISLAND_RESORT_GORGEOUS", "fish"): ["HORSEA", "SEADRA", "GYARADOS"],
+    ("MAP_FIVE_ISLAND_WATER_LABYRINTH", "fish"): ["HORSEA", "SEADRA", "GYARADOS"],
+    ("MAP_SEVEN_ISLAND_TANOBY_RUINS", "fish"): ["HORSEA", "SEADRA", "GYARADOS"],
+    ("MAP_SEVEN_ISLAND_TANOBY_RUINS", "surf"): ["TENTACOOL", "TENTACRUEL"],
+    ("MAP_SEVEN_ISLAND_TRAINER_TOWER", "surf"): ["TENTACOOL", "TENTACRUEL"],
+    ("MAP_ROUTE19", "fish"): ["MAGIKARP", "HORSEA", "KRABBY"],
+    ("MAP_ROUTE20", "fish"): ["MAGIKARP", "HORSEA", "KRABBY"],
+}
+# name: (map, method, entrance, field moves needed, badges held, target, description).
+# The entrance is a map connection, or a tile. A Surf target is a row of water
+# (y, left x, right x). A fishing target is a shore tile and the way to face.
+SPOTS = {
+    "vermilion": ("MAP_VERMILION_CITY", "fish", "up", set(), 5, ((20, 12), "L"), "from Route 6"),
+    "cinnabar": ("MAP_CINNABAR_ISLAND", "fish", (14, 12), set(), 5, None,
+                 "from outside the Pokemon Center, the Fly arrival"),
+    "route19": ("MAP_ROUTE19", "fish", "up", set(), 0, ((7, 8), "D"), "from Fuchsia, without Surf"),
+    "route20": ("MAP_ROUTE20", "fish", "left", {"surf"}, 5, ((15, 14), "L"), "Surf from Cinnabar"),
+    "resort": ("MAP_FIVE_ISLAND_RESORT_GORGEOUS", "fish", "down", {"surf"}, 5, ((11, 11), "L"),
+               "surfing in from Water Labyrinth"),
+    "labyrinth": ("MAP_FIVE_ISLAND_WATER_LABYRINTH", "fish", "down", {"surf"}, 5, ((17, 12), "R"),
+                  "surfing in from Five Island"),
+    "tanoby_fish": ("MAP_SEVEN_ISLAND_TANOBY_RUINS", "fish", "up", set(), 5, ((63, 4), "D"),
+                    "from Sevault Canyon"),
+    "tanoby_surf": ("MAP_SEVEN_ISLAND_TANOBY_RUINS", "surf", "up", {"surf"}, 5, (5, 59, 63),
+                    "from Sevault Canyon, Surf prompt"),
+    "ruinvalley": ("MAP_SIX_ISLAND_RUIN_VALLEY", "surf", "right", {"surf"}, 5, (19, 23, 27),
+                   "from Water Path, Surf prompt"),
+    "tower": ("MAP_SEVEN_ISLAND_TRAINER_TOWER", "surf", "down", {"surf"}, 5, (25, 46, 50),
+              "from Seven Island, Surf prompt"),
+}
+NO_SURF = "route19"  # also shows that the game offers no Surf here
+AQUA_JOBS = {
+    "surf": ["ruinvalley", "tower", "tanoby_surf"],
+    "ports": ["vermilion", "cinnabar", "route19"],
+    "sevii": ["resort", "labyrinth", "tanoby_fish"],
+    "route20": ["route20"],
+}
+
 
 def map_ids():
     """{MAP_ constant: group | number << 8} for every map."""
@@ -225,6 +303,185 @@ def check_access(finder):
     return walks
 
 
+def land_steps(finder, map_name, start, goals):
+    """Steps over land from one tile of a map to a goal tile, or None."""
+    _, _, tiles = finder.world.load(map_name)
+    walls = set().union(*finder.objects(map_name))
+    parents, queue = {start: None}, [start]
+    for pos in queue:
+        if pos in goals:
+            steps, end = [], pos
+            while parents[pos]:
+                pos, step = parents[pos]
+                steps.append(step)
+            return start, steps[::-1], end
+        for key, dx, dy, _ in paths.STEPS:
+            new = pos[0] + dx, pos[1] + dy
+            if new not in parents and new not in walls and finder.open_tile(tiles, new, set()):
+                parents[new] = (pos, ["move", key, map_name, new[0], new[1]])
+                queue.append(new)
+    return None
+
+
+def shore_tiles(finder, map_name):
+    """{land tile: the way to face from it to water that can be fished}."""
+    _, _, tiles = finder.world.load(map_name)
+    water = set(finder.world.encounter_tiles(map_name, "Super Rod"))
+    walls = set().union(*finder.objects(map_name))
+    shore = {}
+    for (x, y), tile in tiles.items():
+        if tile[0] or finder.water(tile) or (x, y) in walls:
+            continue
+        for key, dx, dy, _ in paths.STEPS:
+            if (x + dx, y + dy) in water and not tiles[x + dx, y + dy][0]:
+                shore[x, y] = key
+    return shore
+
+
+def check_aqua(finder):
+    """From the map layouts: each spot is water or shore with a path, and needs
+    Surf only where it says so. Returns {spot: (walk, target)}."""
+    found_paths = {}
+    for name, (map_name, method, entrance, moves, _, target, note) in SPOTS.items():
+        shore = shore_tiles(finder, map_name)
+        if method == "surf":
+            y, left, right = target
+            goals = {(x, y) for x in range(left, right + 1)}
+            assert goals <= set(finder.world.encounter_tiles(map_name, "Surf")), f"{name}: not all encounter water"
+        elif target:
+            assert shore.get(target[0]) is not None, f"{name}: not a shore tile"
+            goals = {target[0]}
+        else:
+            goals = set(shore)  # the nearest one to the entrance
+        if isinstance(entrance, tuple):
+            walk = land_steps(finder, map_name, entrance, goals)
+        else:
+            walk = finder.find((map_name, entrance), map_name, goals, moves, land_start=method == "surf")
+        assert walk, f"{name}: no path in the map layouts"
+        if moves:
+            assert not finder.find((map_name, entrance), map_name, goals, set(), land_start=method == "surf"), \
+                f"{name}: {moves} is not needed"
+        if method == "surf":
+            assert any(step[0] == "surf" for step in walk[1]), f"{name}: the path never takes the Surf prompt"
+        else:
+            target = (walk[2], shore[walk[2]])
+            _, _, tiles = finder.world.load(map_name)
+            (x, y), face = target
+            dx, dy = next((dx, dy) for key, dx, dy, _ in paths.STEPS if key == face)
+            assert (x + dx, y + dy) in set(finder.world.encounter_tiles(map_name, "Super Rod")), \
+                f"{name}: not facing water"
+        found_paths[name] = (walk, target)
+        print(f"layout access {name}: path of {len(walk[1])} steps, {note}, "
+              f"field moves: {', '.join(sorted(moves)) or 'none'}")
+    return found_paths
+
+
+def aqua_tables():
+    """{build: {(map, method): [(species, min level, max level)]}}."""
+    retail = audit.json_slots(audit.load_tables(), "FireRed")
+    stock, earthbrown = {}, {}
+    for key in AQUA_INTENDED:
+        name, method = key
+        stock[key] = [(species, *sorted((low, high))) for low, high, species in retail[name, FIELD[method]][1]]
+        earthbrown[key] = [AQUA_INTENDED[key].get(i, mon) for i, mon in enumerate(stock[key])]
+    return {"stock11": stock, "earthbrown": earthbrown}
+
+
+def slot_checks(spot):
+    """[(log suffix, slot, whether the level roll is set to the highest)]."""
+    name, method = SPOTS[spot][:2]
+    size = len(WATER_WEIGHTS if method == "surf" else FISHING_WEIGHTS)
+    checks = [(str(i), i, False) for i in range(size)]
+    checks += [(f"{i}_max", i, True) for i in AQUA_INTENDED[name, method]]
+    return checks
+
+
+def item_id(name):
+    text = (REPO / "include/constants/items.h").read_text(encoding="utf-8")
+    return int(re.search(rf"#define {name}\s+(\d+)", text).group(1))
+
+
+def aqua_entry(spot, walk, target, numbers):
+    map_name, method, _, moves, badges, _, _ = SPOTS[spot]
+    start, steps, end = walk
+    casts = []
+    for suffix, slot, highest in slot_checks(spot):
+        low, high = AQUA_INTENDED[map_name, method].get(slot, (None, 0, 0))[1:]
+        cast = {"tag": f"{spot}_{suffix}", "level": high - low if highest else 0, "shot": highest}
+        if method == "surf":
+            cast["roll"] = sum(WATER_WEIGHTS[:slot])
+        else:
+            rod, group = next((rod, group) for rod, group in RODS.items() if slot in group)
+            cast["rod"] = item_id(rod)
+            cast["roll"] = sum(FISHING_WEIGHTS[group.start:slot])
+        casts.append(cast)
+    entry = {"name": spot, "id": numbers[map_name], "warp": -1, "x": start[0], "y": start[1], "badges": badges,
+             "safari": False, "scene": 0, "method": method, "noSurf": spot == NO_SURF,
+             "goalX": end[0], "goalY": end[1], "casts": casts,
+             "steps": [[s[0], s[1], numbers[s[2]], *s[3:]] for s in steps]}
+    if method == "surf":
+        entry["meet"] = {"name": spot, "id": numbers[map_name], "y": target[0], "left": target[1],
+                         "right": target[2]}
+    else:
+        entry["face"] = target[1]
+    return entry
+
+
+def judge_aqua(expect, result, spots, tables, ids, names, report=True):
+    """(problems, number of checks) for one aquatic run."""
+    problems, count = [], 0
+
+    def check(ok, message):
+        nonlocal count
+        count += 1
+        if not ok:
+            problems.append(message)
+
+    for field, wanted in (("weights_water", WATER_WEIGHTS), ("weights_fishing", FISHING_WEIGHTS)):
+        check(result.get(field) == ",".join(map(str, wanted)), f"{field}: {result.get(field)}")
+
+    for spot in spots:
+        map_name, method = SPOTS[spot][:2]
+        table = tables[expect][map_name, method]
+        weights = WATER_WEIGHTS if method == "surf" else FISHING_WEIGHTS
+        tiers = {"Surf": range(len(WATER_WEIGHTS))} if method == "surf" else {
+            rod.removeprefix("ITEM_").replace("_", " ").title(): slots for rod, slots in RODS.items()
+        }
+        shares = {tier: {} for tier in tiers}
+        observed = set()
+        for suffix, slot, highest in slot_checks(spot):
+            species, low, high = table[slot]
+            level = high if highest else low
+            got = result.get(f"aq_{spot}_{suffix}", "0:0:none").split(":")
+            met_species, met_level, site = int(got[0]), int(got[1]), got[2]
+            check((met_species, met_level, site) == (ids[species], level, SITE[method]),
+                  f"{spot} slot {suffix}: met {names.get(met_species, met_species)} L{met_level} by the {site} roll, "
+                  f"wanted {species.title()} L{level} by the {SITE[method]} roll")
+            tier = next(tier for tier, slots in tiers.items() if slot in slots)
+            entry = shares[tier].setdefault(met_species, [0, set()])
+            observed.add(met_species)
+            entry[0] += 0 if highest else weights[slot]
+            entry[1].add(met_level)
+        lost = [s for s in AQUA_RETAINED[map_name, method] if ids[s] not in observed]
+        check(not lost, f"{spot}: retained species never met: {lost}")
+
+        # Reached with button input, on the water only when the spot is water.
+        state = result.get(f"spot_{spot}", "none")
+        wanted = "arrived:%d" % (method == "surf")
+        check(state == wanted, f"{spot}: walk ended {state}, wanted {wanted}")
+        if spot == NO_SURF:
+            check(result.get(f"nosurf_{spot}") == "stayed", f"{spot}: {result.get('nosurf_' + spot)} without Surf")
+        if report:
+            casts = result.get(f"casts_{spot}")
+            print(f"    {spot}" + (f" ({casts} casts)" if casts else ""))
+            for tier, species_shares in shares.items():
+                parts = []
+                for species, (total, levels) in sorted(species_shares.items(), key=lambda kv: -kv[1][0]):
+                    parts.append(f"{names.get(species, species)} {total}% L{'/'.join(map(str, sorted(levels)))}")
+                print(f"      {tier}  " + ", ".join(parts))
+    return problems, count
+
+
 def symbols(args, elf):
     listing = subprocess.run([cave.tool(args, "nm"), str(elf)], check=True, capture_output=True, text=True).stdout
     found = {p[2]: int(p[0], 16) for p in (line.split() for line in listing.splitlines())
@@ -248,7 +505,21 @@ def snapshot(args, work, name, source):
     if rom.read_bytes()[0x200:code.stat().st_size] != code.read_bytes()[0x200:]:
         sys.exit(f"{source}.gba does not match {source}.elf")
     sym = symbols(args, elf)
-    return {"rom": rom, "sym": sym, "roll": cave.roll_address(args, elf, sym["ChooseWildMonIndex_Land"])}
+    return {"rom": rom, "sym": sym, "roll": cave.roll_address(args, elf, sym["ChooseWildMonIndex_Land"]),
+            "rolls": {"water": after_random(args, elf, sym["ChooseWildMonIndex_WaterRock"]),
+                      "fishing": after_random(args, elf, sym["ChooseWildMonIndex_Fishing"]),
+                      "level": after_random(args, elf, sym["ChooseWildMonLevel"])}}
+
+
+def after_random(args, elf, start):
+    """The instruction after a function's one call to Random(), where r0 holds its result."""
+    listing = subprocess.run([cave.tool(args, "objdump"), "-d", f"--start-address={start}",
+                              f"--stop-address={start + 0x30}", str(elf)],
+                             check=True, capture_output=True, text=True).stdout
+    found = re.findall(r"^\s*([0-9a-f]+):.*\bbl\s+[0-9a-f]+ <Random>", listing, re.M)
+    if len(found) != 1:
+        sys.exit(f"{elf}: cannot find the roll in the function at {start:#x}")
+    return int(found[0], 16) + 4
 
 
 def run_job(args, build, folder, config):
@@ -258,7 +529,8 @@ def run_job(args, build, folder, config):
     shutil.copytree(Path(args.mgba).parent, private)
     path = Path(shutil.copy(build["rom"], folder / "game.gba"))
     log, script = folder / "run.log", folder / "autorun.lua"
-    config = dict(config, log=str(log), dir=folder.as_posix(), sym=build["sym"], rollAddress=build["roll"])
+    config = dict(config, log=str(log), dir=folder.as_posix(), sym=build["sym"], rollAddress=build["roll"],
+                  rollAddresses=build["rolls"])
     script.write_text("local CFG = " + cave.lua(config) + "\n"
                       + (HERE / "encounter_merge_test.lua").read_text(encoding="utf-8"), encoding="utf-8")
     (private / "qt.ini").write_text(roamer.autorun_entry(script))
@@ -356,16 +628,19 @@ def main():
     parser.add_argument("--earthbrown", default=str(REPO / "pokeearthbrown"))
     parser.add_argument("--timeout", type=int, default=1800, help="seconds per mGBA run")
     parser.add_argument("--jobs", type=int, default=4, help="mGBA runs side by side")
-    parser.add_argument("--only", nargs="+", choices=[*JOBS, "walks"], help="run only these jobs")
+    parser.add_argument("--only", nargs="+", choices=[*JOBS, "walks", *AQUA_JOBS], help="run only these jobs")
     args = parser.parse_args()
 
     work = Path(args.workdir).resolve()
     work.mkdir(parents=True, exist_ok=True)
 
-    walks = check_access(paths.Paths(audit))
+    finder = paths.Paths(audit)
+    walks = check_access(finder)
+    aqua_walks = check_aqua(finder)
     ids = cave.species_ids()
     names = {number: name.title() for name, number in ids.items()}
     tables = expected()
+    water_tables = aqua_tables()
     numbers = map_ids()
 
     def entry(name):
@@ -385,17 +660,20 @@ def main():
                 "meet": entry(goal), "roll": sum(WEIGHTS[:min(INTENDED[goal])]),
                 "steps": [[s[0], s[1], numbers[s[2]], *s[3:]] for s in steps]}
 
-    base = {"stub": list(roamer.build_stub(args, work)), "slotRolls": [sum(WEIGHTS[:i]) for i in range(12)]}
+    base = {"stub": list(roamer.build_stub(args, work)), "slotRolls": [sum(WEIGHTS[:i]) for i in range(12)],
+            "rods": [item_id(rod) for rod in RODS]}
     builds = {name: snapshot(args, work, name, getattr(args, name)) for name in ("stock11", "earthbrown")}
 
     runs = [(build, job, maps, []) for build in builds for job, maps in JOBS.items()]
     runs.append(("earthbrown", "walks", [], walks))
+    runs += [(build, job, [], []) for build in builds for job in AQUA_JOBS]
     if args.only:
         runs = [r for r in runs if r[1] in args.only]
 
     def execute(run):
         build, job, maps, job_walks = run
-        config = dict(base, maps=[entry(name) for name in maps], walks=[walk_entry(*w) for w in job_walks])
+        config = dict(base, maps=[entry(name) for name in maps], walks=[walk_entry(*w) for w in job_walks],
+                      spots=[aqua_entry(spot, *aqua_walks[spot], numbers) for spot in AQUA_JOBS.get(job, [])])
         folder, started = work / f"{build}-{job}", time.time()
         try:
             result, error = run_job(args, builds[build], folder, config), None
@@ -408,8 +686,11 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for (build, job, maps, job_walks), (result, error, seconds) in zip(runs, pool.map(execute, runs)):
             print(f"{build} {job}:")
-            problems = judge(build, result, maps, job_walks, tables, ids, names)
-            count = check_count(maps, job_walks)
+            if job in AQUA_JOBS:
+                problems, count = judge_aqua(build, result, AQUA_JOBS[job], water_tables, ids, names)
+            else:
+                problems = judge(build, result, maps, job_walks, tables, ids, names)
+                count = check_count(maps, job_walks)
             totals[build][0] += max(0, count - len(problems))
             totals[build][1] += count
             if error:
@@ -421,8 +702,20 @@ def main():
 
     # Negative control: stock results must not satisfy EarthBrown's expectations.
     rejected, wanted = 0, 0
+    aqua_rejected, aqua_wanted = 0, 0
     for (build, job), result in results.items():
         if build != "stock11":
+            continue
+        if job in AQUA_JOBS:
+            problems, _ = judge_aqua("earthbrown", result, AQUA_JOBS[job], water_tables, ids, names, report=False)
+            flagged = {p.split(":")[0] for p in problems}
+            new = {f"{spot} slot {suffix}" for spot in AQUA_JOBS[job]
+                   for suffix, slot, _ in slot_checks(spot) if slot in AQUA_INTENDED[SPOTS[spot][:2]]}
+            aqua_wanted += len(new)
+            aqua_rejected += len(new & flagged)
+            if flagged != new:
+                failed += 1
+                print(f"control {job}: FAIL: missed {sorted(new - flagged)}, unexpected {sorted(flagged - new)}")
             continue
         problems = judge("earthbrown", result, JOBS[job], [], tables, ids, names, report=False)
         flagged = {p.split(":")[0] for p in problems}
@@ -432,8 +725,11 @@ def main():
         if flagged != new:
             failed += 1
             print(f"control {job}: FAIL: missed {sorted(new - flagged)}, unexpected {sorted(flagged - new)}")
-    if results and any(build == "stock11" for build, _ in results):
-        print(f"control: stock judged as EarthBrown is rejected on {rejected} of {wanted} merged slots")
+    if wanted:
+        print(f"control: stock judged as EarthBrown is rejected on {rejected} of {wanted} merged land slots")
+    if aqua_wanted:
+        print(f"control: stock judged as EarthBrown is rejected on {aqua_rejected} of {aqua_wanted} "
+              f"encounters on merged Surf and fishing slots (lowest and highest level)")
 
     for build, (passed, total) in totals.items():
         if total:

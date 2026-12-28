@@ -8,11 +8,11 @@ Audited on 2026-12-27 at commit `2a81977fc`, before any FireRed and LeafGreen me
 
 <!-- BEGIN CURRENT (python tests/encounteraudit/run.py --write) -->
 
-| Counting rule | Baseline | After batch 1 | Current | Projected |
+| Counting rule | Baseline | After batch 1 | After batch 2 | Current |
 | --- | --- | --- | --- | --- |
 | Species catchable in the wild, normal offline play | 113 | 116 | 125 | 130 |
 
-Gained: Sandshrew, Sandslash, Vulpix, Bellsprout, Weepinbell, Slowpoke, Slowbro, Muk, Magmar, Pinsir, Misdreavus, Sneasel. Lost: none. No species' earliest gate moved later. Still missing: Kingler, Staryu, Marill, Remoraid, Mantine.
+Gained: Sandshrew, Sandslash, Vulpix, Bellsprout, Weepinbell, Slowpoke, Slowbro, Muk, Kingler, Staryu, Magmar, Pinsir, Marill, Misdreavus, Sneasel, Remoraid, Mantine. Lost: none. No species' earliest gate moved later. Still missing: none.
 
 | Added species | Earliest gate | Current EarthBrown wild locations |
 | --- | --- | --- |
@@ -24,10 +24,15 @@ Gained: Sandshrew, Sandslash, Vulpix, Bellsprout, Weepinbell, Slowpoke, Slowbro,
 | Slowpoke | M07 | Walk Lv 29: Seafoam Islands 1F; Walk Lv 31: Seafoam Islands B1F |
 | Slowbro | M07 | Walk Lv 32: Seafoam Islands B3F/B4F |
 | Muk | M07 | Walk Lv 32: Pokémon Mansion 3F; Walk Lv 34: Pokémon Mansion B1F |
+| Kingler | M06 | Super Rod Lv 25-35: Route 19, Route 20 |
+| Staryu | M06 | Super Rod Lv 15-25: Vermilion City, Cinnabar Island |
 | Magmar | M09 | Walk Lv 38-40: Mt. Ember Exterior (Strength from Kindle Road) |
 | Pinsir | M06 | Walk Lv 23: Safari Zone Center (Safari Zone fee) |
+| Marill | M12 | Surf Lv 10-20: Six Island: Ruin Valley |
 | Misdreavus | M12 | Walk Lv 20-22: Five Island: Lost Cave Rooms 11-14 |
 | Sneasel | M12 | Walk Lv 30: Four Island: Icefall Cave B1F |
+| Remoraid | M12 | Super Rod Lv 15-25: Five Island: Resort Gorgeous, Five Island: Water Labyrinth, Seven Island: Tanoby Ruins |
+| Mantine | M12 | Surf Lv 35-40: Seven Island: Trainer Tower, Seven Island: Tanoby Ruins |
 
 <!-- END CURRENT -->
 
@@ -47,7 +52,7 @@ Gained: Sandshrew, Sandslash, Vulpix, Bellsprout, Weepinbell, Slowpoke, Slowbro,
 ## Counting rules
 
 1. A species counts once, however many maps, slots, methods or floors hold it.
-2. **FireRed** and **LeafGreen** use their own entries in [wild_encounters.json](../src/data/wild_encounters.json). **EarthBrown** is the FireRed set with `earthbrown_land_mons` applied, as the [generator template](../src/data/wild_encounters.json.txt) compiles it.
+2. **FireRed** and **LeafGreen** use their own entries in [wild_encounters.json](../src/data/wild_encounters.json). **EarthBrown** is the FireRed set with `earthbrown_land_mons`, `earthbrown_water_mons` and `earthbrown_fishing_mons` applied, as the [generator template](../src/data/wild_encounters.json.txt) compiles it.
 3. The game uses the first table listed for a map ([GetCurrentMapWildMonHeaderId](../src/wild_encounter.c#L176)). Retail can select Altering Cave sets 2-9 through `VAR_ALTERING_CAVE_WILD_SET`, but only an undistributed event sets it, so they are excluded from offline counts. EarthBrown always uses the first table.
 4. An entry counts as reachable when its map has a tile or rock that can trigger it and the method is obtainable while the map is open. Progression gates, rods, field moves and the National Dex do not exclude an entry; they set its earliest gate.
 5. Unown counts once as a species. Its forms are listed separately.
@@ -63,7 +68,7 @@ python tests/encounteraudit/run.py
 python tests/encounteraudit/run.py --write
 ```
 
-The first command checks that the generated tables match the current source and fails if they do not. It also fails if current EarthBrown loses a baseline species, opens one later, or gains anything outside `MERGED` in the script. Each batch is checked the same way against the state before it: batch 2 must add exactly its nine species to the 116-species first-batch state. The second regenerates the tables; the prose is written by hand. The baseline is the FireRed tables plus the Altering Cave override. It needs only Python. If `pokeearthbrown.gba` and `pokefirered_rev1.gba` have been built, it also reads `gWildMonHeaders` out of each ROM and compares every selected table with the JSON, slot for slot. At the baseline both matched (1,007 and 999 map, method and species rows). No LeafGreen ROM was built, so LeafGreen results come from the JSON alone.
+The first command checks that the generated tables match the current source and fails if they do not. It also fails if current EarthBrown loses a baseline species, opens one later, or gains anything outside `MERGED` in the script. Each batch is checked the same way against the state before it: batch 2 must add exactly its nine species to the 116-species first-batch state, and batch 3 exactly its five to the 125-species second-batch state. The second regenerates the tables; the prose is written by hand. The baseline is the FireRed tables plus the Altering Cave override. It needs only Python. If `pokeearthbrown.gba` and `pokefirered_rev1.gba` have been built, it also reads `gWildMonHeaders` out of each ROM and compares every selected table with the JSON, slot for slot. At the baseline both matched (1,007 and 999 map, method and species rows). No LeafGreen ROM was built, so LeafGreen results come from the JSON alone.
 
 ## How each result was established
 
@@ -78,6 +83,8 @@ The first command checks that the generated tables match the current source and 
 **Nothing was verified in-game for this audit.** The source settled each case examined, so no mGBA run was needed. The existing `tests/alteringcave` harness is recorded as passing in the [compatibility notes](earthbrown-compatibility.md#retail-cartridge-identification-and-pokémon-data); it was not rerun.
 
 The gates follow one legal play order. Sabrina, Erika and the Silph Co. clear can happen at other points, and Giovanni can be beaten before sailing to One Island. A player who skips the Marsh Badge gets Rock Smash later than M09. Route 23's water opens before its M08 grass, which changes no species' earliest gate.
+
+Route 19 is one exception to the map gates. Its beach can be reached from Fuchsia and fished before Surf, so its Good and Super Rod tables open at M06 while the rest of the map opens at M07. This was added on 2026-12-28 with the Surf and fishing batch. It changes no count; it adds Route 19 to the M06 rod locations in the baseline species table. The script asserts the shore from the map layout.
 
 ### Representative cases
 
@@ -323,7 +330,7 @@ One row per species in any retail or EarthBrown encounter table. The location co
 | 51 | Dugtrio | FR, LG | Yes | M03 | Walk Lv 29-31: Diglett's Cave B1F |
 | 52 | Meowth | FR, LG | Yes | M03 | Walk Lv 10-16: Route 5, Route 6 |
 | 53 | Persian | FR, LG | Yes | M09 | Walk Lv 37-40: One Island: Kindle Road, One Island: Treasure Beach (Surf); Walk Lv 37-40: Two Island: Cape Brink, Three Island: Bond Bridge |
-| 54 | Psyduck | FR | Yes | M06 | Super Rod Lv 15-35: Safari Zone Center, Safari Zone East, Safari Zone North, Safari Zone West (Safari Zone fee); Super Rod Lv 25-35: Route 4, Route 10, Route 11, Route 12, Route 13, Route 24, Pallet Town, Cerulean City, Vermilion City; Super Rod Lv 15-35: Route 6, Route 22, Route 25, Viridian City, Fuchsia City |
+| 54 | Psyduck | FR | Yes | M06 | Super Rod Lv 15-35: Safari Zone Center, Safari Zone East, Safari Zone North, Safari Zone West (Safari Zone fee); Super Rod Lv 25-35: Route 4, Route 10, Route 11, Route 12, Route 13, Route 19, Route 24, Pallet Town, Cerulean City, Vermilion City; Super Rod Lv 15-35: Route 6, Route 22, Route 25, Viridian City, Fuchsia City |
 | 55 | Golduck | FR | Yes | M07 | Walk Lv 33-35: Seafoam Islands B1F; Walk Lv 32-34: Seafoam Islands B2F/B3F/B4F; Surf Lv 35-40: Seafoam Islands B3F/B4F |
 | 56 | Mankey | FR, LG | Yes | M01 | Walk Lv 2-5: Route 22 |
 | 57 | Primeape | FR, LG | Yes | M08 | Walk Lv 42: Route 23 |
@@ -357,7 +364,7 @@ One row per species in any retail or EarthBrown encounter table. The location co
 | 95 | Onix | FR, LG | Yes | M04 | Walk Lv 13-15: Rock Tunnel 1F; Walk Lv 13-17: Rock Tunnel B1F |
 | 96 | Drowzee | FR, LG | Yes | M03 | Walk Lv 11-15: Route 11 |
 | 97 | Hypno | FR, LG | Yes | M09 | Walk Lv 37-40: Three Island: Berry Forest |
-| 98 | Krabby | FR, LG | Yes | M06 | Good Rod Lv 5-15: Route 4, Route 10, Route 11, Route 12, Route 13, Route 24, Pallet Town, Cerulean City, Vermilion City |
+| 98 | Krabby | FR, LG | Yes | M06 | Good Rod Lv 5-15: Route 4, Route 10, Route 11, Route 12, Route 13, Route 19, Route 24, Pallet Town, Cerulean City, Vermilion City |
 | 99 | Kingler | LG | **No** | — | See Missing from EarthBrown |
 | 100 | Voltorb | FR, LG | Yes | M04 | Walk Lv 14-17: Route 10 |
 | 101 | Electrode | FR, LG | Yes | M14 | Walk Lv 58: Cerulean Cave 1F; Walk Lv 61: Cerulean Cave 2F; Walk Lv 64: Cerulean Cave B1F |
@@ -370,8 +377,8 @@ One row per species in any retail or EarthBrown encounter table. The location co
 | 113 | Chansey | FR, LG | Yes | M06 | Walk Lv 23: Safari Zone Center (Safari Zone fee); Walk Lv 26: Safari Zone North (Safari Zone fee) |
 | 114 | Tangela | FR, LG | Yes | M07 | Walk Lv 17-28: Route 21 North |
 | 115 | Kangaskhan | FR, LG | Yes | M06 | Walk Lv 25: Safari Zone East (Safari Zone fee); Walk Lv 28: Safari Zone West (Safari Zone fee) |
-| 116 | Horsea | FR, LG | Yes | M06 | Good Rod Lv 5-15: Route 4, Route 10, Route 11, Route 12, Route 13, Route 24, Pallet Town, Cerulean City, Vermilion City; Super Rod Lv 15-35: Route 4, Route 10, Route 11, Route 12, Route 13, Route 24, Cerulean City, Vermilion City; Super Rod Lv 15-25: Pallet Town |
-| 117 | Seadra | FR | Yes | M06 | Super Rod Lv 25-35: Pallet Town |
+| 116 | Horsea | FR, LG | Yes | M06 | Good Rod Lv 5-15: Route 4, Route 10, Route 11, Route 12, Route 13, Route 19, Route 24, Pallet Town, Cerulean City, Vermilion City; Super Rod Lv 15-35: Route 4, Route 10, Route 11, Route 12, Route 13, Route 24, Cerulean City, Vermilion City; Super Rod Lv 15-25: Route 19, Pallet Town |
+| 117 | Seadra | FR | Yes | M06 | Super Rod Lv 25-35: Route 19, Pallet Town |
 | 118 | Goldeen | FR, LG | Yes | M06 | Good Rod Lv 5-15: Safari Zone Center, Safari Zone East, Safari Zone North, Safari Zone West (Safari Zone fee); Good Rod Lv 5-15: Route 6, Route 22, Route 25, Viridian City, Fuchsia City; Super Rod Lv 15-25: Safari Zone Center, Safari Zone East, Safari Zone North, Safari Zone West (Safari Zone fee); Super Rod Lv 15-25: Fuchsia City |
 | 119 | Seaking | FR, LG | Yes | M06 | Super Rod Lv 20-30: Safari Zone Center, Safari Zone East, Safari Zone North, Safari Zone West (Safari Zone fee); Super Rod Lv 20-30: Fuchsia City |
 | 120 | Staryu | LG | **No** | — | See Missing from EarthBrown |
@@ -381,7 +388,7 @@ One row per species in any retail or EarthBrown encounter table. The location co
 | 127 | Pinsir | LG | **No** | — | See Missing from EarthBrown |
 | 128 | Tauros | FR, LG | Yes | M06 | Walk Lv 28: Safari Zone North (Safari Zone fee); Walk Lv 25: Safari Zone West (Safari Zone fee) |
 | 129 | Magikarp | FR, LG | Yes | M03 | Old Rod Lv 5: S.S. Anne Exterior (before the ship leaves); Old Rod Lv 5: Route 4, Route 6, Route 11, Route 22, Route 24, Route 25, Viridian City, Cerulean City, Vermilion City; Old Rod Lv 5-10: Pallet Town |
-| 130 | Gyarados | FR, LG | Yes | M06 | Super Rod Lv 15-25: Route 4, Route 6, Route 10, Route 11, Route 12, Route 13, Route 22, Route 24, Route 25, Pallet Town, Viridian City, Cerulean City, Vermilion City, Fuchsia City |
+| 130 | Gyarados | FR, LG | Yes | M06 | Super Rod Lv 15-25: Route 4, Route 6, Route 10, Route 11, Route 12, Route 13, Route 19, Route 22, Route 24, Route 25, Pallet Town, Viridian City, Cerulean City, Vermilion City, Fuchsia City |
 | 131 | Lapras | FR, LG | Yes | M12 | Surf Lv 30-45: Four Island: Icefall Cave Back |
 | 132 | Ditto | FR, LG | Yes | M06 | Walk Lv 25: Route 13, Route 15; Walk Lv 23: Route 14 |
 | 147 | Dratini | FR, LG | Yes | M06 | Super Rod Lv 15-25: Safari Zone Center, Safari Zone East, Safari Zone North, Safari Zone West (Safari Zone fee) |
