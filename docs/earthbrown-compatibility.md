@@ -28,6 +28,14 @@ These differences describe space outside the existing logical blocks. Keep their
 
 Before allocating persistent state, inventory unused event flags and variables and record their assignments. If a feature needs more room, audit an existing serialized reserve such as `SaveBlock1.unused_348C` before claiming it. Give each allocation a purpose, byte count, and initialization rule. Ferry access, quest steps, ticket awards, and extra roamer records are the first features to budget. Keep them outside the Pokémon records and reserve space within existing blocks without moving their fields. Compare compiled layouts with English FireRed 1.1 and verify that the custom state survives a real Pal Park write. [SaveBlock1 reserves](../include/global.h#L790)
 
+### Assigned persistent state
+
+| Feature | State used | Size and initialization | Owner |
+| --- | --- | --- | --- |
+| Postgame event tickets | Retail item IDs `ITEM_MYSTIC_TICKET` and `ITEM_AURORA_TICKET` in the Key Items pocket. Retail flags `FLAG_ENABLE_SHIP_NAVEL_ROCK`, `FLAG_ENABLE_SHIP_BIRTH_ISLAND`, `FLAG_RECEIVED_MYSTIC_TICKET` and `FLAG_RECEIVED_AURORA_TICKET`. | No new allocation. Set at Hall of Fame entry, or on Continue, once `FLAG_SYS_GAME_CLEAR` is set and the ticket is in the Bag. | [Award code](../src/post_battle_event_funcs.c) |
+
+The `FLAG_RECEIVED_*` flags are the ones the retail Wonder Card scripts check, so a ticket awarded here is not handed out a second time. Setting `EARTHBROWN_MYSTIC_TICKET` to `0` leaves the ticket and flags in existing saves. On 2026-12-27 `tests/eventtickets` passed in mGBA 0.11.0 with the setting at `1` and `0`, including saves made by stock FireRed 1.1. Ticket state on a physical cartridge and after a Pal Park write is untested.
+
 ## Retail cartridge identification and Pokémon data
 
 - **ROM identity.** Keep the English FireRed game code `BPRE` and a valid standard GBA header for the Pal Park compatible build. The title screen and ROM filename can identify EarthBrown. Retail DS games use built-in GBA game codes, so migration will be offered under FireRed's name. Platinum also reads the Game Freak metadata at ROM offset `0x100` for FireRed and LeafGreen. Preserve that structure, its position, and valid sizes, offsets, and data pointers when linking. [Game-code configuration](../config.mk#L27) · [Game Freak ROM header](../src/rom_header_gf.c#L91) · [Platinum cartridge detection](https://ethanplant.ca/writing/pal-park/)

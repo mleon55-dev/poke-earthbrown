@@ -1,0 +1,8 @@
+#ifndef GUARD_POST_BATTLE_EVENT_FUNCS_H
+#define GUARD_POST_BATTLE_EVENT_FUNCS_H
+
+#ifdef EARTHBROWN
+void TryGiveHallOfFameTickets(void);
+#endif
+
+#endif // GUARD_POST_BATTLE_EVENT_FUNCS_H

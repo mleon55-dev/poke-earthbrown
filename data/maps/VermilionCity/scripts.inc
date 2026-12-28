@@ -55,6 +55,11 @@ VermilionCity_EventScript_FerrySailor::
 	end
 
 VermilionCity_EventScript_CheckHasMysticTicket::
+.ifdef EARTHBROWN
+.if EARTHBROWN_MYSTIC_TICKET == 0
+	goto EventScript_SetResultFalse
+.endif
+.endif
 	goto_if_unset FLAG_ENABLE_SHIP_NAVEL_ROCK, EventScript_SetResultFalse
 	checkitem ITEM_MYSTIC_TICKET
 	goto_if_eq VAR_RESULT, FALSE, EventScript_SetResultFalse

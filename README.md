@@ -18,14 +18,18 @@ Build the current EarthBrown target with `make earthbrown` after completing [INS
 
 ## Legendary event tickets
 
-The Switch rereleases award the Mystic Ticket and Aurora Ticket after entering the Hall of Fame under their ticket-award conditions. The GBA base already contains the items, island maps, and ferry routes. EarthBrown plans to enable reliable access in its GBA build without external event distributions.
+The Switch rereleases award the Mystic Ticket and Aurora Ticket after entering the Hall of Fame under their ticket-award conditions. The GBA base already contains the items, island maps, and ferry routes. EarthBrown awards both in its GBA build, without external event distributions.
 
 | Ticket | Destination | Pokémon |
 | --- | --- | --- |
 | Mystic Ticket | Navel Rock | Ho-Oh and Lugia until their Johto encounters are ready |
 | Aurora Ticket | Birth Island | Deoxys |
 
-The proposed award will check each ticket independently, handle a full Bag, and allow a missed award to be claimed later. Once Bell Tower and Whirl Islands are implemented and tested, Ho-Oh and Lugia will move to those locations. Birth Island remains planned for Deoxys. The S.S. Aqua will offer a Faraway Island expedition for Mew after the Old Sea Map clue quest and proposed 150-species caught requirement.
+Entering the Hall of Fame puts both tickets in the Key Items pocket. A save that already cleared the League gets any missing ticket on Continue. Each ticket is checked on its own, and one that does not fit in the Bag is tried again at the next Continue or League clear. The Vermilion ferry offers both islands once you have the Rainbow Pass.
+
+The Mystic Ticket is temporary. `EARTHBROWN_MYSTIC_TICKET` in [include/constants/earthbrown.h](include/constants/earthbrown.h) is `1` by default. Set it to `0` and run `make earthbrown` once the Johto encounters ship: the build then skips the Mystic Ticket award and drops Navel Rock from the Vermilion ferry, even for a save that already holds the ticket. The ticket stays in the Bag, the ferry back from Navel Rock still runs, and the Aurora Ticket is unaffected.
+
+Once Bell Tower and Whirl Islands are implemented and tested, Ho-Oh and Lugia will move to those locations. Birth Island remains Deoxys's home. The S.S. Aqua will offer a Faraway Island expedition for Mew after the Old Sea Map clue quest and proposed 150-species caught requirement.
 
 See the [EarthBrown roadmap](docs/earthbrown-roadmap.md) for milestones and planned verification. Johto travel and the additional event quests are planned.
 

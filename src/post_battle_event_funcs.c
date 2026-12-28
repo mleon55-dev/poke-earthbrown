@@ -6,8 +6,34 @@
 #include "hall_of_fame.h"
 #include "load_save.h"
 #include "item.h"
+#include "post_battle_event_funcs.h"
+#include "constants/earthbrown.h"
 #include "constants/heal_locations.h"
 #include "constants/items.h"
+
+#ifdef EARTHBROWN
+// A ticket already in the Bag counts as awarded. One that does not fit leaves
+// its flags alone and is tried again at the next Continue or League clear.
+static void TryGiveEventTicket(u16 itemId, u16 enableShipFlag, u16 receivedFlag)
+{
+    if (!CheckBagHasItem(itemId, 1) && !AddBagItem(itemId, 1))
+        return;
+    FlagSet(enableShipFlag);
+    FlagSet(receivedFlag);
+}
+
+// The tickets the Switch release gives in the Hall of Fame. Each is checked on
+// its own, and Champion Ribbons on the party play no part.
+void TryGiveHallOfFameTickets(void)
+{
+    if (!FlagGet(FLAG_SYS_GAME_CLEAR))
+        return;
+    TryGiveEventTicket(ITEM_AURORA_TICKET, FLAG_ENABLE_SHIP_BIRTH_ISLAND, FLAG_RECEIVED_AURORA_TICKET);
+#if EARTHBROWN_MYSTIC_TICKET
+    TryGiveEventTicket(ITEM_MYSTIC_TICKET, FLAG_ENABLE_SHIP_NAVEL_ROCK, FLAG_RECEIVED_MYSTIC_TICKET);
+#endif
+}
+#endif
 
 bool8 EnterHallOfFame(void)
 {
@@ -63,6 +89,10 @@ bool8 EnterHallOfFame(void)
         }
 #endif
     }
+#ifdef EARTHBROWN
+    // Before the Hall of Fame screen saves the game.
+    TryGiveHallOfFameTickets();
+#endif
     SetMainCallback2(CB2_DoHallOfFameScreen);
     return FALSE;
 }
