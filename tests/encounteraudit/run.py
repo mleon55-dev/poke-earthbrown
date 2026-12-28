@@ -37,7 +37,13 @@ CURRENT_END = "<!-- END CURRENT -->"
 # EarthBrown overrides that were already in the game at the baseline audit.
 BASELINE_OVERRIDES = {"MAP_SIX_ISLAND_ALTERING_CAVE"}
 # Species the merge batches have added since. See earthbrown-encounter-merge-plan.md.
-MERGED = {"SANDSHREW", "BELLSPROUT", "VULPIX"}
+BATCH1 = {"SANDSHREW", "BELLSPROUT", "VULPIX"}
+BATCH2 = {"SANDSLASH", "WEEPINBELL", "SLOWPOKE", "SLOWBRO", "MAGMAR", "PINSIR", "MISDREAVUS",
+          "SNEASEL", "MUK"}
+MERGED = BATCH1 | BATCH2
+BATCH1_OVERRIDES = {"MAP_ROUTE4", "MAP_ROUTE7", "MAP_ROUTE8", "MAP_ROUTE24", "MAP_ROUTE25"}
+# The projected total once every row of the merge plan is in.
+TARGET = 130
 
 
 def read(path):
@@ -800,25 +806,38 @@ def generate():
     current_block, current_count = current_coverage(world, encounters, eb, union | eb.species)
     expected = {"eb": json_slots(encounters, "FireRed", earthbrown=True),
                 "fr": json_slots(encounters, "FireRed")}
-    summary = "baseline %d species, current %d: gained %s, lost none" % (
-        len(eb.species), current_count, ", ".join(pretty(s) for s in sorted(MERGED, key=dex_key)))
+    summary = "baseline %d species, current %d: gained %s, lost none\n%s" % (
+        len(eb.species), current_count, ", ".join(pretty(s) for s in sorted(MERGED, key=dex_key)),
+        "batch 2 against the %d-species first batch: gained %s, lost none, no gate later" % (
+            len(eb.species) + len(BATCH1), ", ".join(pretty(s) for s in sorted(BATCH2, key=dex_key))))
     return "\n".join(out), current_block, expected, summary
 
 
+def compare(before, after, expected, since):
+    """Fail unless exactly the expected species are new and none got harder to reach."""
+    gained, lost = after.species - before.species, before.species - after.species
+    check(not lost, "species lost since %s: %s" % (since, sorted(lost)))
+    check(gained == expected, "species gained since %s differ from expected: %s" % (since, sorted(gained)))
+    later = [s for s in before.species if RANK[after.earliest(s)[0]] > RANK[before.earliest(s)[0]]]
+    check(not later, "earliest gate moved later since %s for %s" % (since, sorted(later)))
+
+
 def current_coverage(world, encounters, baseline, target):
-    """Compare EarthBrown as it builds now with the baseline."""
+    """Compare EarthBrown as it builds now with the baseline and the first batch."""
+    batch1 = Availability(world, build(encounters, "FireRed",
+                                       earthbrown=BASELINE_OVERRIDES | BATCH1_OVERRIDES)[0])
     rows, extra = build(encounters, "FireRed", earthbrown=True)
     now = Availability(world, rows)
-    gained, lost = now.species - baseline.species, baseline.species - now.species
-    check(not lost, "species lost since the baseline: %s" % sorted(lost))
-    check(gained == MERGED, "species gained since the baseline %s differ from MERGED" % sorted(gained))
+    compare(baseline, batch1, BATCH1, "the baseline")
+    compare(batch1, now, BATCH2, "the first batch")
+    compare(baseline, now, MERGED, "the baseline")
+    gained = now.species - baseline.species
+    check(len(target) == TARGET, "projected target changed: %d" % len(target))
     check({r[2] for r in rows + extra} == now.species, "a current species exists only in unusable entries")
-    later = [s for s in baseline.species if RANK[now.earliest(s)[0]] > RANK[baseline.earliest(s)[0]]]
-    check(not later, "earliest gate moved later for %s" % sorted(later))
 
-    out = ["| Counting rule | Baseline | Current |", "| --- | --- | --- |",
-           "| Species catchable in the wild, normal offline play | %d | %d |"
-           % (len(baseline.species), len(now.species)),
+    out = ["| Counting rule | Baseline | After batch 1 | Current | Projected |", "| --- | --- | --- | --- | --- |",
+           "| Species catchable in the wild, normal offline play | %d | %d | %d | %d |"
+           % (len(baseline.species), len(batch1.species), len(now.species), len(target)),
            "", "Gained: %s. Lost: none. No species' earliest gate moved later. Still missing: %s."
            % (", ".join(pretty(s) for s in sorted(gained, key=dex_key)),
               ", ".join(pretty(s) for s in sorted(target - now.species, key=dex_key)) or "none"), ""]
