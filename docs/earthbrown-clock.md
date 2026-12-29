@@ -1,6 +1,6 @@
 # EarthBrown in-game clock
 
-The clock foundation: setting, viewing and adjusting the time, keeping it across saves, and reading it from game code. EarthBrown builds only. Lighting, Eevee evolution, encounters and night events do not use it yet.
+The clock foundation: setting, viewing and adjusting the time, keeping it across saves, and reading it from game code. EarthBrown builds only. Outdoor [lighting](earthbrown-roadmap.md#additional-feature-checklist) follows its period; Eevee evolution, encounters and night events do not use it yet.
 
 ## Using the clock
 

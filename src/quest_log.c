@@ -23,6 +23,7 @@
 #include "quest_log_player.h"
 #include "quest_log.h"
 #include "new_menu_helpers.h"
+#include "earthbrown_lighting.h"
 #include "strings.h"
 #include "constants/event_objects.h"
 #include "constants/maps.h"
@@ -1221,6 +1222,9 @@ static void Task_EndQuestLog(u8 taskId)
     default:
         if (sPlaybackControl.endMode == END_MODE_FINISH)
             ShowMapNamePopup(TRUE);
+#ifdef EARTHBROWN
+        EarthBrownLighting_CopyWindowPalette(sPalettesBackup); // its slot 7 holds the tileset's
+#endif
         CpuCopy16(sPalettesBackup, gPlttBufferUnfaded, PLTT_SIZE);
         Free(sPalettesBackup);
         sPlaybackControl = (struct PlaybackControl){};
@@ -1268,6 +1272,9 @@ static void QL_SlightlyDarkenSomePals(void)
 {
     u16 *buffer = Alloc(PLTT_SIZE);
     CpuCopy16(sPalettesBackup, buffer, PLTT_SIZE);
+#ifdef EARTHBROWN
+    EarthBrownLighting_CopyWindowPalette(sPalettesBackup);
+#endif
     SlightlyDarkenPalsInWeather(sPalettesBackup, sPalettesBackup, 13 * 16);
     SlightlyDarkenPalsInWeather(&sPalettesBackup[OBJ_PLTT_ID(1)], &sPalettesBackup[OBJ_PLTT_ID(1)], 1 * 16);
     SlightlyDarkenPalsInWeather(&sPalettesBackup[OBJ_PLTT_ID(6)], &sPalettesBackup[OBJ_PLTT_ID(6)], 4 * 16);

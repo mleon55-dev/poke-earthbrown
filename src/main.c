@@ -11,6 +11,7 @@
 #include "overworld.h"
 #include "play_time.h"
 #include "earthbrown_clock.h"
+#include "earthbrown_lighting.h"
 #include "intro.h"
 #include "battle_controllers.h"
 #include "scanline_effect.h"
@@ -215,6 +216,7 @@ void AgbMain()
         PlayTimeCounter_Update();
 #ifdef EARTHBROWN
         EarthBrownClock_Update();
+        EarthBrownLighting_Update(); // after the frame's palette changes
 #endif
         MapMusicMain();
         WaitForVBlank();

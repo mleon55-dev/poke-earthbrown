@@ -3,6 +3,7 @@
 #include "util.h"
 #include "decompress.h"
 #include "task.h"
+#include "earthbrown_lighting.h"
 
 enum
 {
@@ -101,7 +102,11 @@ void TransferPlttBuffer(void)
 {
     if (!gPaletteFade.bufferTransferDisabled)
     {
+#ifdef EARTHBROWN
+        const void *src = EarthBrownLighting_GetPalette();
+#else
         void *src = gPlttBufferFaded;
+#endif
         void *dest = (void *)PLTT;
         DmaCopy16(3, src, dest, PLTT_SIZE);
         sPlttBufferTransferPending = FALSE;
@@ -180,7 +185,11 @@ bool8 BeginNormalPaletteFade(u32 selectedPalettes, s8 delay, u8 startY, u8 targe
         UpdatePaletteFade();
         temp = gPaletteFade.bufferTransferDisabled;
         gPaletteFade.bufferTransferDisabled = FALSE;
+#ifdef EARTHBROWN
+        CpuCopy32(EarthBrownLighting_Recompose(), (void *)PLTT, PLTT_SIZE);
+#else
         CpuCopy32(gPlttBufferFaded, (void *)PLTT, PLTT_SIZE);
+#endif
         sPlttBufferTransferPending = FALSE;
         if (gPaletteFade.mode == HARDWARE_FADE && gPaletteFade.active)
             UpdateBlendRegisters();

@@ -1541,6 +1541,15 @@ static void CB2_Overworld(void)
         SetFieldVBlankCallback();
 }
 
+#ifdef EARTHBROWN
+// The map is being drawn and played, as opposed to loaded or covered by
+// another screen. Battle transitions run under these too.
+bool32 Overworld_IsFieldRunning(void)
+{
+    return gMain.callback2 == CB2_Overworld || gMain.callback2 == CB2_OverworldBasic;
+}
+#endif
+
 void SetMainCallback1(MainCallback cb)
 {
     gMain.callback1 = cb;

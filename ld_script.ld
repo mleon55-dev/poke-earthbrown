@@ -315,6 +315,7 @@ SECTIONS {
         src/earthbrown_rtc.o(.text);
         src/earthbrown_clock.o(.text);
         src/earthbrown_wall_clock.o(.text);
+        src/earthbrown_lighting.o(.text);
     } > ROM =0
 
     script_data :
@@ -612,6 +613,7 @@ SECTIONS {
         src/earthbrown_rtc.o(.rodata);
         src/earthbrown_clock.o(.rodata);
         src/earthbrown_wall_clock.o(.rodata);
+        src/earthbrown_lighting.o(.rodata);
         src/keyboard_text.o(.rodata);
         src/trainer_tower_sets.o(.rodata);
         src/move_descriptions.o(.rodata);

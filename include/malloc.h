@@ -19,6 +19,7 @@
 extern u8 gHeap[];
 void *Alloc(u32 size);
 void *AllocZeroed(u32 size);
+bool32 HeapHasRoom(u32 size); // EarthBrown only
 void Free(void *pointer);
 void InitHeap(void *pointer, u32 size);
 

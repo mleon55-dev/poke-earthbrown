@@ -1,4 +1,5 @@
 #include "global.h"
+#include "earthbrown_lighting.h"
 
 static void *sHeapStart;
 static u32 sHeapSize;
@@ -185,10 +186,30 @@ bool32 CheckMemBlockInternal(void *heapStart, void *pointer)
 
 void InitHeap(void *heapStart, u32 heapSize)
 {
+#ifdef EARTHBROWN
+    EarthBrownLighting_OnHeapReset(); // VBlank lets go before the heap is reused
+#endif
     sHeapStart = heapStart;
     sHeapSize = heapSize;
     PutFirstMemBlockHeader(heapStart, heapSize);
 }
+
+#ifdef EARTHBROWN
+// Whether Alloc(size) would succeed. A failed Alloc stops the game on the
+// retail assert, so anything that can do without its memory asks first.
+bool32 HeapHasRoom(u32 size)
+{
+    const struct MemBlock *block = (const struct MemBlock *)sHeapStart;
+
+    do {
+        if (!block->flag && block->size >= size)
+            return TRUE;
+        block = block->next;
+    } while (block != (const struct MemBlock *)sHeapStart);
+
+    return FALSE;
+}
+#endif
 
 void *Alloc(u32 size)
 {

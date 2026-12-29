@@ -6,6 +6,7 @@
 #include "event_object_movement.h"
 #include "new_menu_helpers.h"
 #include "overworld.h"
+#include "earthbrown_lighting.h"
 
 EWRAM_DATA bool8 gBikeCameraAheadPanback = FALSE;
 
@@ -226,6 +227,9 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
 {
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
     const u16 *metatiles;
+#ifdef EARTHBROWN
+    u16 windowTiles[NUM_TILES_PER_METATILE];
+#endif
 
     if (metatileId > NUM_METATILES_TOTAL)
         metatileId = 0;
@@ -236,7 +240,12 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         metatiles = mapLayout->secondaryTileset->metatiles;
         metatileId -= NUM_METATILES_IN_PRIMARY;
     }
+#ifdef EARTHBROWN
+    metatiles = EarthBrownLighting_GetMetatileTiles(metatiles + metatileId * NUM_TILES_PER_METATILE, mapLayout, windowTiles);
+    DrawMetatile(MapGridGetMetatileLayerTypeAt(x, y), metatiles, offset);
+#else
     DrawMetatile(MapGridGetMetatileLayerTypeAt(x, y), metatiles + metatileId * NUM_TILES_PER_METATILE, offset);
+#endif
 }
 
 static void DrawMetatile(s32 metatileLayerType, const u16 *tiles, u16 offset)
