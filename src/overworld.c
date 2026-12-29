@@ -34,6 +34,7 @@
 #include "play_time.h"
 #include "post_battle_event_funcs.h"
 #include "earthbrown_clock.h"
+#include "earthbrown_trade_evolution.h"
 #include "quest_log.h"
 #include "quest_log_objects.h"
 #include "random.h"
@@ -494,6 +495,18 @@ static void LoadSaveblockObjEventScripts(void)
     {
         savObjTemplates[i].script = src[i].script;
     }
+
+#ifdef EARTHBROWN
+    // A save made on this map before EarthBrown added an NPC to it holds an
+    // empty template in that NPC's place, which would otherwise spawn as a
+    // copy of the player in the map's corner. Take the whole template instead.
+    for (i = 0; i < gMapHeader.events->objectEventCount; i++)
+    {
+        if (savObjTemplates[i].localId == 0)
+            savObjTemplates[i] = src[i];
+    }
+    EarthBrown_UpdateTradeSaveOnContinue();
+#endif
 }
 
 void SetObjEventTemplateCoords(u8 localId, s16 x, s16 y)

@@ -1234,8 +1234,10 @@
 // the Bag. FLAG_GOT_HELIX_FOSSIL and FLAG_GOT_DOME_FOSSIL still record the
 // original choice.
 #define FLAG_EB_GOT_EXCAVATED_FOSSIL    0x4AC
-#define FLAG_UNUSED_0x4AD               0x4AD // Unused Flag
-#define FLAG_UNUSED_0x4AE               0x4AE // Unused Flag
+// EarthBrown's Lavender Town trade-back: how often Nina has stormed off, 0 to 3,
+// as the low and high bit. Kept for the life of the save.
+#define FLAG_EB_NINA_TIER_LOW           0x4AD
+#define FLAG_EB_NINA_TIER_HIGH          0x4AE
 #define FLAG_UNUSED_0x4AF               0x4AF // Unused Flag
 
 // Boss clear flags, 1200

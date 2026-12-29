@@ -4,6 +4,7 @@
 #include "event_data.h"
 #include "item.h"
 #include "item_use.h"
+#include "earthbrown_trade_evolution.h"
 #include "load_save.h"
 #include "quest_log.h"
 #include "strings.h"
@@ -635,6 +636,10 @@ u8 ItemId_GetHoldEffectParam(u16 itemId)
 
 const u8 * ItemId_GetDescription(u16 itemId)
 {
+#ifdef EARTHBROWN
+    if (itemId == ITEM_SHAME_NOTE) // says how long this wait is
+        return EarthBrown_GetShameNoteDescription();
+#endif
     return gItems[SanitizeItemId(itemId)].description;
 }
 

@@ -374,7 +374,11 @@ static const u32 *const sItemIconTable[ITEMS_COUNT + 1][2] =
 #else
     [ITEM_15B]            = {gItemIcon_QuestionMark, gItemIconPalette_QuestionMark},
 #endif
+#ifdef EARTHBROWN
+    [ITEM_SHAME_NOTE]     = {gItemIcon_ShadowMail, gItemIconPalette_ShadowMail},
+#else
     [ITEM_15C]            = {gItemIcon_QuestionMark, gItemIconPalette_QuestionMark},
+#endif
     // FireRed/LeafGreen key items
     [ITEM_OAKS_PARCEL]    = {gItemIcon_OaksParcel, gItemIconPalette_OaksParcel},
     [ITEM_POKE_FLUTE]     = {gItemIcon_PokeFlute, gItemIconPalette_PokeFlute},

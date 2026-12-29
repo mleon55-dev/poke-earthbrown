@@ -455,5 +455,18 @@ gSpecials::
 .ifdef EARTHBROWN
 	def_special EarthBrown_IsClockSet
 	def_special EarthBrown_ShowWallClock
+	def_special EarthBrown_GetTradeStatus
+	def_special EarthBrown_CheckTradeLead
+	def_special EarthBrown_GiveTradePokemon
+	def_special EarthBrown_CheckTradeReplacement
+	def_special EarthBrown_ReturnTradePokemon
+	def_special EarthBrown_CheckTradeEvolution
+	def_special EarthBrown_StartTradeEvolution
+	def_special EarthBrown_IsTradeGirlAway
+	def_special EarthBrown_TradeGirlRunsOut
+	def_special EarthBrown_StartTradeCooldown
+	def_special EarthBrown_GiveShameNote
+	def_special EarthBrown_IsApologyDue
+	def_special EarthBrown_ApologizeToNina
 .endif
 gSpecialsEnd::

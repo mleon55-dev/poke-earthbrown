@@ -281,6 +281,24 @@ struct RecordMixingGift
 #include "global.berry.h"
 #include "pokemon.h"
 
+#ifdef EARTHBROWN
+// The Lavender Town trade-back. Everything before partner is zero while nothing
+// is pending; partner is zero while one is, as the player then holds it. See
+// src/earthbrown_trade_evolution.c.
+struct EarthBrownTradeBack
+{
+    /*0x00*/ u16 signature;        // present while a trade is pending
+    /*0x02*/ u16 flags;            // EB_TRADE_FLAG_*
+    /*0x04*/ u32 personality;      // recognizes the girl's partner
+    /*0x08*/ struct Pokemon original; // the player's Pokémon
+    // A save with a trade pending from before these fields holds zeroes here.
+    /*0x6C*/ u32 otId;             // the partner's, with EB_TRADE_FLAG_OT_ID
+    /*0x70*/ u16 cooldownSteps;    // steps left until the girl is back
+    /*0x72*/ u16 filler;
+    /*0x74*/ struct BoxPokemon partner; // her Pokémon, while she has it
+}; // size: 0xC4
+#endif
+
 struct BattleTowerRecord // record mixing
 {
     /*0x00*/ u8 battleTowerLevelType; // 0 = level 50, 1 = level 100
@@ -822,7 +840,13 @@ struct SaveBlock1
     /*0x30D0*/ struct Roamer roamer;
     /*0x30EC*/ struct EnigmaBerry enigmaBerry;
     /*0x3120*/ struct MysteryGiftSave mysteryGift;
+#ifdef EARTHBROWN
+    // Retail FireRed reserves these 400 bytes and never uses them.
+    /*0x348C*/ struct EarthBrownTradeBack earthBrownTradeBack;
+    /*0x3550*/ u8 unused_3550[400 - sizeof(struct EarthBrownTradeBack)];
+#else
     /*0x348C*/ u8 unused_348C[400];
+#endif
     /*0x361C*/ struct RamScript ramScript;
     /*0x3A08*/ struct RecordMixingGift recordMixingGift; // unused
     /*0x3A18*/ u8 seen2[DEX_FLAGS_NO];

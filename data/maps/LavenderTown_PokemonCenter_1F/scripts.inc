@@ -5,6 +5,10 @@ LavenderTown_PokemonCenter_1F_MapScripts::
 
 LavenderTown_PokemonCenter_1F_OnTransition::
 	setrespawn HEAL_LOCATION_LAVENDER_TOWN
+.ifdef EARTHBROWN
+	specialvar VAR_RESULT, EarthBrown_IsTradeGirlAway
+	call_if_eq VAR_RESULT, TRUE, LavenderTown_PokemonCenter_1F_EventScript_HideTradeGirl
+.endif
 	end
 
 LavenderTown_PokemonCenter_1F_EventScript_Nurse::
@@ -25,3 +29,314 @@ LavenderTown_PokemonCenter_1F_EventScript_Lass::
 LavenderTown_PokemonCenter_1F_EventScript_Youngster::
 	msgbox LavenderTown_PokemonCenter_1F_Text_PeoplePayForCuboneSkulls, MSGBOX_NPC
 	end
+
+.ifdef EARTHBROWN
+@ Nina trades her partner for the lead #MON, then asks to trade back, after
+@ which the player's #MON evolves as from a trade. She storms off if the player
+@ no longer has her partner, for longer each time, and wants an apology when she
+@ is back. See src/earthbrown_trade_evolution.c.
+
+@ FLAG_TEMP_1 hides her until the map is next loaded.
+LavenderTown_PokemonCenter_1F_EventScript_HideTradeGirl::
+	setflag FLAG_TEMP_1
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeEvolver::
+	lock
+	faceplayer
+	specialvar VAR_RESULT, EarthBrown_IsApologyDue
+	goto_if_eq VAR_RESULT, TRUE, LavenderTown_PokemonCenter_1F_EventScript_AskForApology
+LavenderTown_PokemonCenter_1F_EventScript_TradeStatus::
+	specialvar VAR_RESULT, EarthBrown_GetTradeStatus
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_HERE, LavenderTown_PokemonCenter_1F_EventScript_TradeBackOffer
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_FOUND, LavenderTown_PokemonCenter_1F_EventScript_TradeBackFound
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_HOLDING, LavenderTown_PokemonCenter_1F_EventScript_TradeBackHolding
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_IN_PC, LavenderTown_PokemonCenter_1F_EventScript_TradeBackInPC
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_IN_DAYCARE, LavenderTown_PokemonCenter_1F_EventScript_TradeBackInDaycare
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_GONE, LavenderTown_PokemonCenter_1F_EventScript_TradeBackGone
+	goto_if_eq VAR_RESULT, EB_TRADE_STATUS_STILL_GONE, LavenderTown_PokemonCenter_1F_EventScript_TradeBackStillGone
+	specialvar VAR_RESULT, EarthBrown_CheckTradeLead
+	goto_if_eq VAR_RESULT, EB_TRADE_LEAD_EGG, LavenderTown_PokemonCenter_1F_EventScript_TradeLeadEgg
+	goto_if_eq VAR_RESULT, EB_TRADE_LEAD_FAINTED, LavenderTown_PokemonCenter_1F_EventScript_TradeLeadFainted
+	goto_if_eq VAR_RESULT, EB_TRADE_LEAD_MAIL, LavenderTown_PokemonCenter_1F_EventScript_TradeLeadMail
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradeOffer, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LavenderTown_PokemonCenter_1F_EventScript_TradeOfferDeclined
+	special EarthBrown_GiveTradePokemon
+	playfanfare MUS_OBTAIN_ITEM
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradedForHers
+	waitfanfare
+	msgbox LavenderTown_PokemonCenter_1F_Text_TakeCareOfEachOther
+	release
+	end
+
+@ Nothing else happens until the player says sorry.
+LavenderTown_PokemonCenter_1F_EventScript_AskForApology::
+	msgbox LavenderTown_PokemonCenter_1F_Text_SaySorry, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LavenderTown_PokemonCenter_1F_EventScript_NotSorry
+	special EarthBrown_ApologizeToNina
+	msgbox LavenderTown_PokemonCenter_1F_Text_Forgiven
+	goto LavenderTown_PokemonCenter_1F_EventScript_TradeStatus
+
+LavenderTown_PokemonCenter_1F_EventScript_NotSorry::
+	msgbox LavenderTown_PokemonCenter_1F_Text_NotSorry
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeOfferDeclined::
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradeOfferDeclined
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeLeadEgg::
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradeLeadEgg
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeLeadFainted::
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradeLeadFainted
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeLeadMail::
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradeLeadMail
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackOffer::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ChangedMind, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LavenderTown_PokemonCenter_1F_EventScript_TradeBackDeclined
+	goto LavenderTown_PokemonCenter_1F_EventScript_ReturnKeptMon
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackFound::
+	msgbox LavenderTown_PokemonCenter_1F_Text_YouFoundThem, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LavenderTown_PokemonCenter_1F_EventScript_TradeBackDeclined
+	goto LavenderTown_PokemonCenter_1F_EventScript_ReturnKeptMon
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackDeclined::
+	msgbox LavenderTown_PokemonCenter_1F_Text_TradeBackDeclined
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackHolding::
+	msgbox LavenderTown_PokemonCenter_1F_Text_PartnerIsHolding
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackInPC::
+	msgbox LavenderTown_PokemonCenter_1F_Text_PartnerIsInPC
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackInDaycare::
+	msgbox LavenderTown_PokemonCenter_1F_Text_PartnerIsInDaycare
+	release
+	end
+
+@ The player no longer has her partner: she cries, then runs out of the front
+@ door and stays away for a while.
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackGone::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ChangedMind
+	msgbox LavenderTown_PokemonCenter_1F_Text_DontHaveThem
+	closemessage
+	call_if_eq VAR_FACING, DIR_NORTH, LavenderTown_PokemonCenter_1F_EventScript_StompDown
+	call_if_eq VAR_FACING, DIR_SOUTH, LavenderTown_PokemonCenter_1F_EventScript_StompUp
+	call_if_eq VAR_FACING, DIR_WEST, LavenderTown_PokemonCenter_1F_EventScript_StompRight
+	call_if_eq VAR_FACING, DIR_EAST, LavenderTown_PokemonCenter_1F_EventScript_StompLeft
+	msgbox LavenderTown_PokemonCenter_1F_Text_Tantrum
+	closemessage
+	@ From above her, the door is at the bottom edge of the screen.
+	call_if_eq VAR_FACING, DIR_SOUTH, LavenderTown_PokemonCenter_1F_EventScript_PanToDoor
+	special EarthBrown_TradeGirlRunsOut
+	waitmovement LOCALID_LAVENDER_TRADE_GIRL
+	playse SE_EXIT
+	removeobject LOCALID_LAVENDER_TRADE_GIRL
+	special EarthBrown_StartTradeCooldown
+	waitse
+	call_if_eq VAR_FACING, DIR_SOUTH, LavenderTown_PokemonCenter_1F_EventScript_PanBack
+	specialvar VAR_RESULT, EarthBrown_GiveShameNote
+	call_if_eq VAR_RESULT, EB_SHAME_NOTE_GIVEN, LavenderTown_PokemonCenter_1F_EventScript_GotShameNote
+	call_if_eq VAR_RESULT, EB_SHAME_NOTE_NO_ROOM, LavenderTown_PokemonCenter_1F_EventScript_NoRoomForNote
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_GotShameNote::
+	msgbox LavenderTown_PokemonCenter_1F_Text_GotShameNote
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_NoRoomForNote::
+	msgbox LavenderTown_PokemonCenter_1F_Text_NoRoomForNote
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_PanToDoor::
+	special SpawnCameraObject
+	applymovement LOCALID_CAMERA, LavenderTown_PokemonCenter_1F_Movement_CameraDown
+	waitmovement 0
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_PanBack::
+	applymovement LOCALID_CAMERA, LavenderTown_PokemonCenter_1F_Movement_CameraUp
+	waitmovement 0
+	special RemoveCameraObject
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_StompDown::
+	applymovement LOCALID_LAVENDER_TRADE_GIRL, LavenderTown_PokemonCenter_1F_Movement_StompDown
+	waitmovement 0
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_StompUp::
+	applymovement LOCALID_LAVENDER_TRADE_GIRL, LavenderTown_PokemonCenter_1F_Movement_StompUp
+	waitmovement 0
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_StompLeft::
+	applymovement LOCALID_LAVENDER_TRADE_GIRL, LavenderTown_PokemonCenter_1F_Movement_StompLeft
+	waitmovement 0
+	return
+
+LavenderTown_PokemonCenter_1F_EventScript_StompRight::
+	applymovement LOCALID_LAVENDER_TRADE_GIRL, LavenderTown_PokemonCenter_1F_Movement_StompRight
+	waitmovement 0
+	return
+
+@ She is back, and the player still does not have her partner.
+LavenderTown_PokemonCenter_1F_EventScript_TradeBackStillGone::
+	msgbox LavenderTown_PokemonCenter_1F_Text_WantsReplacement, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LavenderTown_PokemonCenter_1F_EventScript_NoReplacement
+	msgbox LavenderTown_PokemonCenter_1F_Text_ShowMeReplacement
+	special ChoosePartyMon
+	waitstate
+	goto_if_ge VAR_0x8004, PARTY_SIZE, LavenderTown_PokemonCenter_1F_EventScript_NoReplacement
+	specialvar VAR_RESULT, EarthBrown_CheckTradeReplacement
+	goto_if_eq VAR_RESULT, EB_TRADE_REPLACEMENT_EGG, LavenderTown_PokemonCenter_1F_EventScript_ReplacementEgg
+	goto_if_eq VAR_RESULT, EB_TRADE_REPLACEMENT_WRONG_SPECIES, LavenderTown_PokemonCenter_1F_EventScript_ReplacementWrongSpecies
+	goto_if_eq VAR_RESULT, EB_TRADE_REPLACEMENT_WRONG_LEVEL, LavenderTown_PokemonCenter_1F_EventScript_ReplacementWrongLevel
+	goto_if_eq VAR_RESULT, EB_TRADE_REPLACEMENT_HOLDING, LavenderTown_PokemonCenter_1F_EventScript_ReplacementHolding
+	msgbox LavenderTown_PokemonCenter_1F_Text_ConfirmReplacement, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LavenderTown_PokemonCenter_1F_EventScript_NoReplacement
+	msgbox LavenderTown_PokemonCenter_1F_Text_AcceptReplacement
+	goto LavenderTown_PokemonCenter_1F_EventScript_ReturnKeptMon
+
+LavenderTown_PokemonCenter_1F_EventScript_NoReplacement::
+	msgbox LavenderTown_PokemonCenter_1F_Text_NoReplacement
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_ReplacementEgg::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ReplacementEgg
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_ReplacementWrongSpecies::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ReplacementWrongSpecies
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_ReplacementWrongLevel::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ReplacementWrongLevel
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_ReplacementHolding::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ReplacementHolding
+	release
+	end
+
+@ VAR_0x8004 is the party slot that gets the kept #MON back. It evolves only
+@ once it is there; whatever stops that, the player keeps it.
+LavenderTown_PokemonCenter_1F_EventScript_ReturnKeptMon::
+	special EarthBrown_ReturnTradePokemon
+	playfanfare MUS_OBTAIN_ITEM
+	msgbox LavenderTown_PokemonCenter_1F_Text_GotItBack
+	waitfanfare
+	specialvar VAR_RESULT, EarthBrown_CheckTradeEvolution
+	goto_if_eq VAR_RESULT, EB_TRADE_EVO_EVERSTONE, LavenderTown_PokemonCenter_1F_EventScript_TradeEvoEverstone
+	goto_if_eq VAR_RESULT, EB_TRADE_EVO_NEEDS_ITEM, LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNeedsItem
+	goto_if_eq VAR_RESULT, EB_TRADE_EVO_NEEDS_EITHER_ITEM, LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNeedsEitherItem
+	goto_if_eq VAR_RESULT, EB_TRADE_EVO_NEEDS_NATIONAL_DEX, LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNeedsNationalDex
+	goto_if_eq VAR_RESULT, EB_TRADE_EVO_NOT_BY_TRADE, LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNotByTrade
+	closemessage
+	fadescreen FADE_TO_BLACK
+	special EarthBrown_StartTradeEvolution
+	waitstate
+	msgbox LavenderTown_PokemonCenter_1F_Text_ChangedByTheTrade
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNotByTrade::
+	msgbox LavenderTown_PokemonCenter_1F_Text_ThankYou
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeEvoEverstone::
+	msgbox LavenderTown_PokemonCenter_1F_Text_HeldOnToEverstone
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNeedsItem::
+	msgbox LavenderTown_PokemonCenter_1F_Text_NeedsItem
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNeedsEitherItem::
+	msgbox LavenderTown_PokemonCenter_1F_Text_NeedsEitherItem
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_EventScript_TradeEvoNeedsNationalDex::
+	msgbox LavenderTown_PokemonCenter_1F_Text_NeedsNationalDex
+	release
+	end
+
+LavenderTown_PokemonCenter_1F_Movement_StompDown:
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	walk_in_place_faster_down
+	step_end
+
+LavenderTown_PokemonCenter_1F_Movement_StompUp:
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	walk_in_place_faster_up
+	step_end
+
+LavenderTown_PokemonCenter_1F_Movement_StompLeft:
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	walk_in_place_faster_left
+	step_end
+
+LavenderTown_PokemonCenter_1F_Movement_StompRight:
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	walk_in_place_faster_right
+	step_end
+
+LavenderTown_PokemonCenter_1F_Movement_CameraDown:
+	walk_down
+	step_end
+
+LavenderTown_PokemonCenter_1F_Movement_CameraUp:
+	walk_up
+	step_end
+.endif

@@ -1,0 +1,24 @@
+{
+  "girl-waiting": {
+    "original": "ffbd82254f43c4abc5bbbebbbcccbbff20000202bbbbbbbbbbffff051f2e0000b0a66eacfdd54708b0fe468e98fe46dab0fe468eb0fe468ed9febe8ea0ff188ea4f14c84f0fe468ee423468eb04b468e0800000028ff53005b002b001d006b0065003e00",
+    "id": "2582bdffabc4434f",
+    "cooldown": "2688",
+    "olderCooldown": "5336"
+  },
+  "girl-returned": {
+    "original": "ffbd82254f43c4abc5bbbebbbcccbbff20000202bbbbbbbbbbffff051f2e0000b0a66eacfdd54708b0fe468e98fe46dab0fe468eb0fe468ed9febe8ea0ff188ea4f14c84f0fe468ee423468eb04b468e0800000028ff53005b002b001d006b0065003e00",
+    "id": "2582bdffabc4434f"
+  },
+  "girl-kept": {
+    "partner": "ef157be2aa9e0000bcc3cdbdcfc3ceff00010202c7bbcfbebfffbc004dd10000458b7be2458b7be2458b7be24f8b56e2698b7de266a362f645756940bd03d9ec458b7be2718b7be28d9d7be245cd7be2",
+    "evolved": "992517bd4f43c4abbbc6bbc5bbd4bbc7ff000202bbbbbbbbbbffff05f55d0000bf662b16c6678d16c269d91cfe66d342d666d316d666d316d63efb34993c0790d666d3169766d31682bbd316d6d3d3160800000028ff6000680039003100640076004a00",
+    "id": "bd172599abc4434f",
+    "hers": "e27b15ef00009eaa"
+  },
+  "girl-replacement": {
+    "partner": "2b7fdab94f43c4abcabfcacabfccffffffff0202bbbbbbbbbbffff0065e40000503c1e12ac2a1e12647a1e12643c1e12643c1e12643c1e1264500c18afa8f92d643c1e126e3c3312483c181247140706",
+    "evolved": "ffbd82254f43c4abbbc6bbc5bbd4bbc7ff000202bbbbbbbbbbffff05202e0000b0a66eacfdd54708b0fe468e98fe46dab0fe468eb0fe468ed9febe8ea0ff188ea4f14c84f1fe468ee423468eb04b468e0800000028ff5f00670037002800790071004a00",
+    "id": "2582bdffabc4434f",
+    "hers": "b9da7f2babc4434f"
+  }
+}
