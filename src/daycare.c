@@ -29,6 +29,7 @@
 #include "trade.h"
 #include "constants/daycare.h"
 #include "constants/region_map_sections.h"
+#include "constants/abilities.h"
 
 // Combination of RSE's Day-Care (re-used on Four Island), FRLG's Day-Care, and egg_hatch.c
 
@@ -1135,6 +1136,27 @@ void GiveEggFromDaycare(void)
     _GiveEggFromDaycare(&gSaveBlock1Ptr->daycare);
 }
 
+#ifdef EARTHBROWN
+// Emerald's rule: any non-Egg party member with Flame Body or Magma Armor,
+// fainted or not, doubles the hatch decrement. Holders do not stack.
+static u32 GetEggCyclesToSubtract(void)
+{
+    u32 count, i;
+
+    for (count = CalculatePlayerPartyCount(), i = 0; i < count; i++)
+    {
+        if (!GetMonData(&gPlayerParty[i], MON_DATA_SANITY_IS_EGG))
+        {
+            u8 ability = GetMonAbility(&gPlayerParty[i]);
+
+            if (ability == ABILITY_MAGMA_ARMOR || ability == ABILITY_FLAME_BODY)
+                return 2;
+        }
+    }
+    return 1;
+}
+#endif
+
 static bool8 TryProduceOrHatchEgg(struct DayCare *daycare)
 {
     u32 i, validEggs = 0;
@@ -1157,6 +1179,9 @@ static bool8 TryProduceOrHatchEgg(struct DayCare *daycare)
     if (++daycare->stepCounter == 255)
     {
         u32 steps;
+#ifdef EARTHBROWN
+        u32 toSub = GetEggCyclesToSubtract();
+#endif
 
         for (i = 0; i < gPlayerPartyCount; i++)
         {
@@ -1168,7 +1193,12 @@ static bool8 TryProduceOrHatchEgg(struct DayCare *daycare)
             steps = GetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP);
             if (steps != 0)
             {
+#ifdef EARTHBROWN
+                // With one cycle left, take only one so it cannot underflow
+                steps -= (steps >= toSub) ? toSub : 1;
+#else
                 steps -= 1;
+#endif
                 SetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP, &steps);
             }
             else // hatch the egg
