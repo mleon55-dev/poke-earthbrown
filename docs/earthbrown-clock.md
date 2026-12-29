@@ -1,6 +1,6 @@
 # EarthBrown in-game clock
 
-The clock foundation: setting, viewing and adjusting the time, keeping it across saves, and reading it from game code. EarthBrown builds only. Outdoor [lighting](earthbrown-roadmap.md#additional-feature-checklist) follows its period; Eevee evolution, encounters and night events do not use it yet.
+The clock foundation: setting, viewing and adjusting the time, keeping it across saves, and reading it from game code. EarthBrown builds only. Outdoor [lighting](earthbrown-roadmap.md#additional-feature-checklist) follows its period, and [Eevee's evolutions](#eevees-evolutions) use it; encounters and night events do not yet.
 
 ## Using the clock
 
@@ -34,6 +34,25 @@ Callers must handle `TIME_OF_DAY_UNSET`. Scripts have no getter yet.
 | Night | 20:00 to 04:59 |
 
 `day` counts midnights since the clock was first set. It is not a calendar date. An adjustment keeps the day number and sets the seconds to zero, so the time can move backwards. Future daily events need to tolerate that and large forward jumps.
+
+## Eevee's evolutions
+
+An Eevee with at least 220 friendship evolves when it levels up:
+
+| Time | Evolves into |
+| --- | --- |
+| 05:00 to 19:59 (morning, day and evening) | Espeon |
+| 20:00 to 04:59 (night) | Umbreon |
+| Clock not set | Nothing; it stays Eevee |
+
+- Battle EXP and Rare Candy both count, indoors and outdoors. The time used is the time when the game checks for evolution: after the battle, or after the Rare Candy's messages.
+- Friendship is read at that check, after any rise from the level-up itself.
+- Both clock sources work, the cartridge RTC and the frame counter.
+- B cancels as usual, and a later level-up tries again.
+- **National Pokédex.** FireRed stops any evolution into a species past Mew until the player has it, and EarthBrown keeps that rule. Before then the Eevee starts to evolve and stops by itself, as Golbat does.
+- An Everstone prevents it, as for other level-up evolutions.
+
+These are the only evolutions in the table that depend on the time. The check calls `EarthBrownClock_GetPeriod`, which reads the save block and does not touch the cartridge, so the [link rules](#link-activity) are unaffected. Stock FireRed builds keep both evolutions disabled. Trading does not evolve Eevee. Emerald's handler is the same check with other hours: day from 12:00 and night from 00:00. [Evolution check](../src/pokemon.c)
 
 ## Clock source and faults
 
@@ -149,6 +168,33 @@ Both fixes were run against the build from just before them (SHA-1 `1f4d85e5328e
 After a link closed, the first read came 123 frames later on the cable and 148 on wireless.
 
 The only change to an earlier check is a longer wait after clearing the remote-players flag, to get past the two seconds.
+
+### Eevee's evolutions
+
+`python tests/eeveeevo/run.py --prechange <EarthBrown built before the evolutions>` levels Eevee up in mGBA. See the [test script](../tests/eeveeevo/eevee_test.lua).
+
+**Results (2026-12-28).** All 19 jobs (586 checks) passed in mGBA 0.11.0. The clock suite above (31 jobs, 525 checks) and `tests/lighting` (13 jobs, 396 checks) passed on the same build, and `make compare_firered` and `make compare_firered_rev1` matched.
+
+| Case | Result |
+| --- | --- |
+| 04:59:59, 05:00:00 | Umbreon, Espeon |
+| 19:59:59, 20:00:00 | Espeon, Umbreon |
+| 23:59:59, 00:00:00 | Umbreon, Umbreon |
+| Friendship 219, 220 at the check | stays Eevee, evolves; by day and by night |
+| Clock not set | stays Eevee; Rare Candy and battle, indoors and outdoors |
+| Virtual RTC, frame counter | each gives Espeon and Umbreon, with the time set at the bedroom clock |
+| Play across 20:00 and 05:00 | Espeon before 20:00, then Umbreon; Espeon after 05:00 |
+| Save and Continue, frame counter | restored 19:30 gives Espeon, restored 04:30 gives Umbreon |
+| Save and Continue, virtual RTC 20 minutes on | saved 19:50 gives Umbreon, saved 04:50 gives Espeon |
+| B during the scene | stays Eevee, then evolves at the next level; Rare Candy and battle |
+| No National Pokédex | the scene starts and stops; stays Eevee |
+| Stock FireRed 1.1, EarthBrown before the change | stays Eevee, by day and by night |
+
+Rare Candy came from the Bag and the battles, against a wild Magikarp, were fought with button input. The fixtures:
+
+- Eevee were given by script at level 20, then had friendship, EXP (one short of the next level) and a met location of 0 written to memory. The National Pokédex, the party-menu flag and the Rare Candy were also set by script, and the outdoor cases warped to Pallet Town.
+- For the boundary, friendship, cancellation, National Pokédex and `battles` jobs, the saved time was written to memory as the evolution check was entered. The other clock cases wrote no time.
+- The stock and pre-change controls had a clock record written into `SaveBlock2`.
 
 Still untested:
 
