@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """Altering Cave encounter test: EarthBrown against stock FireRed 1.0 and 1.1
-and against the EarthBrown build from before the change.
+and against the EarthBrown build with the previous level pool.
 
 Builds needed:
   make compare_firered
   make compare_firered_rev1
   make earthbrown
-and, for "prechange", pokeearthbrown.gba and .elf built from the commit before
-the change, copied to build/alteringcave-test/prechange/ (or give --prechange).
+and, for "prechange", pokeearthbrown.gba and .elf built from the tree before the
+level change, copied to build/alteringcave-test/prechange/ (or give
+--prechange). The default-prechange job also checks that the new level
+assertions fail on that build.
 
 Each ROM and its ELF are copied into the work folder when the run starts, and
 every job uses that pair. All saves are made by the test itself and are
-disposable. Expected species and levels come from wild_encounters.json, not from
-any ROM.
+disposable. The combined pool is POOL below; the retail tables come from
+wild_encounters.json. Both are compared with the tables linked into each ROM.
 
-Encounters come from walking with button input. The one thing controlled is the
-0-99 land slot roll; the "natural" job controls nothing.
+Encounters come from walking with button input. The controlled values are the
+0-99 land slot roll, the level roll and the held item roll; the "natural" job
+controls nothing.
 
 mGBA reads its autorun script from qt.ini beside the executable, so this copies
 the portable folder into the work folder and runs that copy.
@@ -34,11 +37,33 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, read_log, tool  # noqa: E402
 
+# The modified build's JSON override, and the builds to compare.
+OVERRIDE = "earthbrown_land_mons"
+# build: (default ROM path without extension, game version, kind)
+BUILDS = {
+    "stock10": (REPO / "pokefirered", "FireRed", "stock"),
+    "stock11": (REPO / "pokefirered_rev1", "FireRed", "stock"),
+    "prechange": (REPO / "build" / "alteringcave-test" / "prechange" / "pokeearthbrown", "FireRed", "prechange"),
+    "earthbrown": (REPO / "pokeearthbrown", "FireRed", "modified"),
+}
+FAMILIES = [{"stock10": "stock10", "stock11": "stock11", "new": "earthbrown", "old": "prechange"}]
+
+# The intended combined pool, by land slot. Every entry is that species' retail
+# table entry for the same slot.
+POOL = (("STANTLER", 22), ("PINECO", 25), ("HOUNDOUR", 14), ("TEDDIURSA", 26), ("AIPOM", 22),
+        ("SHUCKLE", 24), ("ZUBAT", 16), ("MAREEP", 3), ("SMEARGLE", 20), ("SMEARGLE", 26),
+        ("ZUBAT", 8), ("MAREEP", 11))
+# The pool before this change.
+OLD_POOL = (("MAREEP", 7), ("PINECO", 25), ("HOUNDOUR", 14), ("TEDDIURSA", 26), ("AIPOM", 22),
+            ("SHUCKLE", 24), ("STANTLER", 28), ("ZUBAT", 6), ("SMEARGLE", 20), ("SMEARGLE", 26),
+            ("STANTLER", 20), ("ZUBAT", 14))
+
 SYMBOLS = """CB2_Overworld CB2_ContinueSavedGame CB2_EnterFieldFromQuestLog BattleMainCB2 gMain gSaveBlock1Ptr
 gSaveCounter gSaveFileStatus sLockFieldControls gQuestLogState sStartMenuCursorPos sStartMenuOrder gPlayerAvatar
 gPlayerParty gPlayerPartyCount gBattleMons gActionSelectionCursor ZeroPlayerPartyMons ScriptGiveMon SetMonMoveSlot
-GetMonData3 SetWarpDestination DoWarp AddBagItem VarGet FlagSet ScriptContext_SetupScript
-MysteryEventScript_AlteringCave GetSpeciesPokedexAreaMarkers ChooseWildMonIndex_Land""".split()
+GetMonData3 SetWarpDestination DoWarp AddBagItem VarGet VarSet FlagSet ScriptContext_SetupScript
+MysteryEventScript_AlteringCave GetSpeciesPokedexAreaMarkers ChooseWildMonIndex_Land ChooseWildMonLevel
+SetWildMonHeldItem gWildMonHeaders""".split()
 
 MAPS = {"CAVE": "SixIsland_AlteringCave", "OUTCAST": "SixIsland_OutcastIsland",
         "PATTERN_BUSH": "SixIsland_PatternBush"}
@@ -46,7 +71,10 @@ WEIGHTS = (20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1)
 # The table each Mystery Event step selects, in order (table 0 is Zubat).
 CAVE_SPECIES = ("ZUBAT", "MAREEP", "PINECO", "HOUNDOUR", "TEDDIURSA", "AIPOM", "SHUCKLE", "STANTLER", "SMEARGLE")
 SELECTED = 3  # Houndour: how many times the Mystery Event script is run
-CATCH_SLOT = 8  # Smeargle in EarthBrown's table
+CATCH_SLOT = 7  # Level 3 Mareep
+BERRY_JUICE = 44  # Shuckle's only held item
+ORAN_BERRY, SITRUS_BERRY = 139, 142  # Teddiursa's common and rare held items
+HIGH_ROLL = 65535
 
 
 def text(path):
@@ -71,9 +99,10 @@ def map_ids():
     return {name: ids[folder] for name, folder in MAPS.items()}
 
 
-def tables():
-    """[(species id, level)] per land slot: the retail cave tables in selection
-    order, EarthBrown's cave table and the nearby control map."""
+def tables(version):
+    """The version's cave tables as [(species id, level)] per land slot (retail
+    ones in selection order, the combined and previous pools), their walking
+    encounter rate and the nearby control map."""
     group = json.loads(text("src/data/wild_encounters.json"))["wild_encounter_groups"][0]
     ids = species_ids()
 
@@ -81,34 +110,63 @@ def tables():
         assert all(mon["min_level"] == mon["max_level"] for mon in mons)
         return [(ids[mon["species"].removeprefix("SPECIES_")], mon["min_level"]) for mon in mons]
 
-    firered = [e for e in group["encounters"] if e["base_label"].endswith("_FireRed")]
-    cave = [e for e in firered if e["map"] == "MAP_SIX_ISLAND_ALTERING_CAVE"]
-    bush = next(e for e in firered if e["map"] == "MAP_SIX_ISLAND_PATTERN_BUSH")
-    bush_mons = bush["land_mons"]["mons"]
-    return ([slots(e["land_mons"]["mons"]) for e in cave], slots(cave[0]["earthbrown_land_mons"]["mons"]),
-            [(ids[m["species"].removeprefix("SPECIES_")], m["min_level"], m["max_level"]) for m in bush_mons])
+    def pool(entries):
+        return [(ids[name], level) for name, level in entries]
+
+    mine = [e for e in group["encounters"] if e["base_label"].endswith("_" + version)]
+    cave = [e for e in mine if e["map"] == "MAP_SIX_ISLAND_ALTERING_CAVE"]
+    bush = next(e for e in mine if e["map"] == "MAP_SIX_ISLAND_PATTERN_BUSH")
+    retail = [slots(e["land_mons"]["mons"]) for e in cave]
+    combined = pool(POOL)
+    # The data file holds the intended pool, each slot taken from a retail table.
+    assert len(retail) == len(CAVE_SPECIES)
+    assert slots(cave[0][OVERRIDE]["mons"]) == combined, f"{version}: {OVERRIDE} is not the intended pool"
+    for slot, entry in enumerate(combined):
+        assert entry in [table[slot] for table in retail], f"slot {slot} is in no retail table"
+    assert {s for s, _ in combined} == {ids[n] for n in CAVE_SPECIES}
+    assert (ids["MAREEP"], 3) in combined and (ids["ZUBAT"], 16) in combined
+    rates = {e["land_mons"]["encounter_rate"] for e in cave}
+    assert len(rates) == 1
+    return {"retail": retail, "modified": [combined] + retail[1:], "prechange": [pool(OLD_POOL)] + retail[1:],
+            "stock": retail, "rate": rates.pop(),
+            "bush": [(ids[m["species"].removeprefix("SPECIES_")], m["min_level"], m["max_level"])
+                     for m in bush["land_mons"]["mons"]]}
 
 
 def symbols(args, elf):
     listing = subprocess.run([tool(args, "nm"), str(elf)], check=True, capture_output=True, text=True).stdout
-    found = {p[2]: int(p[0], 16) for p in (line.split() for line in listing.splitlines())
-             if len(p) == 3 and p[2] in SYMBOLS}
+    parsed = [p for p in (line.split() for line in listing.splitlines()) if len(p) == 3]
+    found = {p[2]: int(p[0], 16) for p in parsed if p[2] in SYMBOLS}
     missing = set(SYMBOLS) - set(found)
     if missing:
         sys.exit(f"{elf} is missing symbols: {sorted(missing)}")
+    high = [p[2] for p in parsed if 0x0203FD00 <= int(p[0], 16) < 0x02040000]
+    if high:
+        sys.exit(f"{elf}: the test's scratch area is in use by {high[:4]}")
     return found
+
+
+def disassemble(args, elf, start, length):
+    return subprocess.run([tool(args, "objdump"), "-d", f"--start-address={start}",
+                           f"--stop-address={start + length}", str(elf)],
+                          check=True, capture_output=True, text=True).stdout
 
 
 def roll_address(args, elf, function):
     """The instruction after Random() in ChooseWildMonIndex_Land, where r0 holds
     the value about to be reduced modulo 100."""
-    listing = subprocess.run([tool(args, "objdump"), "-d", f"--start-address={function}",
-                              f"--stop-address={function + 0x20}", str(elf)],
-                             check=True, capture_output=True, text=True).stdout
-    found = re.findall(r"^\s*([0-9a-f]+):.*\bmovs\s+r1, #100\b", listing, re.M)
+    found = re.findall(r"^\s*([0-9a-f]+):.*\bmovs\s+r1, #100\b", disassemble(args, elf, function, 0x20), re.M)
     if len(found) != 1:
         sys.exit(f"{elf}: cannot find the slot roll in ChooseWildMonIndex_Land")
     return int(found[0], 16)
+
+
+def after_random(args, elf, function):
+    """The instruction after the function's first call to Random()."""
+    found = re.search(r"^\s*([0-9a-f]+):.*\bbl\s+[0-9a-f]+ <Random>", disassemble(args, elf, function, 0x80), re.M)
+    if not found:
+        sys.exit(f"{elf}: no call to Random at {function:#x}")
+    return int(found.group(1), 16) + 4
 
 
 def snapshot(args, work, name, source):
@@ -124,7 +182,9 @@ def snapshot(args, work, name, source):
     if rom.read_bytes()[0x200:code.stat().st_size] != code.read_bytes()[0x200:]:
         sys.exit(f"{source}.gba does not match {source}.elf")
     sym = symbols(args, elf)
-    return {"rom": rom, "sym": sym, "roll": roll_address(args, elf, sym["ChooseWildMonIndex_Land"])}
+    return {"rom": rom, "sym": sym, "roll": roll_address(args, elf, sym["ChooseWildMonIndex_Land"]),
+            "level": after_random(args, elf, sym["ChooseWildMonLevel"]),
+            "held": after_random(args, elf, sym["SetWildMonHeldItem"])}
 
 
 def lua(value):
@@ -149,7 +209,8 @@ def run_job(args, work, build, folder, config, save):
     if save:
         shutil.copy(save, path.with_suffix(".sav"))
     log, script = folder / "run.log", work / "autorun.lua"
-    config = dict(config, log=str(log), dir=folder.as_posix(), sym=build["sym"], rollAddress=build["roll"])
+    config = dict(config, log=str(log), dir=folder.as_posix(), sym=build["sym"], rollAddress=build["roll"],
+                  levelAddress=build["level"], heldAddress=build["held"])
     script.write_text("local CFG = " + lua(config) + "\n" + (HERE / "altering_cave_test.lua").read_text())
     (Path(args.mgba).parent / "qt.ini").write_text(autorun_entry(script))
     command = [args.mgba]
@@ -173,41 +234,79 @@ def run_job(args, work, build, folder, config, save):
 
 def jobs():
     """name: (build, phase, save to continue, options)"""
-    table = {
-        "make-stock11": ("stock11", "make", None, {}),
-        "make-prechange": ("prechange", "make", None, {}),
-        "select-stock11": ("stock11", "select", "make-stock11", {"times": SELECTED}),
+    table = {}
+    for family in FAMILIES:
+        old, new = family["old"], family["new"]
+        stock10, stock11 = family["stock10"], family["stock11"]
+        make, select = f"make-{stock11}", f"select-{stock11}"
+        retail_selected = {"active": SELECTED, "levelRoll": HIGH_ROLL}
+        table[make] = (stock11, "make", None, {})
+        table[select] = (stock11, "select", make, {"times": SELECTED})
         # Default selection, saved by an unchanged game.
-        "default-stock10": ("stock10", "cave", "make-stock11", {}),
-        "default-stock11": ("stock11", "cave", "make-stock11", {}),
-        "default-prechange": ("prechange", "cave", "make-prechange", {}),
-        "default-earthbrown": ("earthbrown", "cave", "make-stock11", {}),
-        "default-pre-on-eb": ("earthbrown", "cave", "make-prechange", {}),
-        "natural-earthbrown": ("earthbrown", "natural", "make-stock11",
-                               {"species": [species_ids()[n] for n in CAVE_SPECIES], "limit": 600}),
+        for build in (stock10, stock11, new):
+            table[f"default-{build}"] = (build, "cave", make, {})
+        if old:
+            table[f"make-{old}"] = (old, "make", None, {})
+            table[f"default-{old}"] = (old, "cave", f"make-{old}", {})
+            table[f"default-pre-on-{new}"] = (new, "cave", f"make-{old}", {})
+        table[f"natural-{new}"] = (new, "natural", make, {"limit": 600})
         # A save that already holds a selection.
-        "selected-stock11": ("stock11", "cave", "select-stock11", {}),
-        "selected-prechange": ("prechange", "cave", "select-stock11", {}),
-        "selected-earthbrown": ("earthbrown", "cave", "select-stock11", {"catch": CATCH_SLOT, "save": True}),
-        "reload-earthbrown": ("earthbrown", "cave", "selected-earthbrown", {}),
-        "reload-stock11": ("stock11", "cave", "selected-earthbrown", {}),
-        "fresh-earthbrown": ("earthbrown", "cave", None, {"new": True}),
-    }
-    for build in ("stock10", "stock11", "prechange", "earthbrown"):
-        source = "make-prechange" if build == "prechange" else "make-stock11"
-        table[f"nearby-{build}"] = (build, "nearby", source, {})
-    for build in ("stock11", "earthbrown"):
-        table[f"gate-nosurf-{build}"] = (build, "gate", None, {"surf": False})
-        table[f"gate-surf-{build}"] = (build, "gate", None, {"surf": True})
+        for build in (stock10, stock11):
+            table[f"selected-{build}"] = (build, "cave", select, retail_selected)
+        if old:
+            table[f"selected-{old}"] = (old, "cave", select, {})
+        table[f"selected-{new}"] = (new, "cave", select, {"catch": CATCH_SLOT, "save": True, "levelRoll": HIGH_ROLL})
+        table[f"reload-{new}"] = (new, "cave", f"selected-{new}", {})
+        table[f"reload-{stock11}"] = (stock11, "cave", f"selected-{new}", {"active": SELECTED})
+        # Every selector value, and one that is out of range.
+        table[f"selector-{stock11}"] = (stock11, "selector", make,
+                                        {"values": list(range(1, 9)), "slots": [6, 7]})
+        table[f"selector-{new}"] = (new, "selector", make,
+                                    {"values": list(range(1, 9)) + [HIGH_ROLL], "slots": list(range(9))})
+        table[f"fresh-{new}"] = (new, "cave", None, {"new": True})
+        for build in (stock10, stock11, old, new):
+            if build:
+                table[f"nearby-{build}"] = (build, "nearby", f"make-{old}" if build == old else make, {})
+        for build in (stock11, new):
+            table[f"gate-nosurf-{build}"] = (build, "gate", None, {"surf": False})
+            table[f"gate-surf-{build}"] = (build, "gate", None, {"surf": True})
     return table
 
 
-def judge(name, build, phase, source, options, result, ids, expected):
-    retail, earthbrown, bush = expected
+def table_line(rate, table):
+    return f"{rate} " + " ".join(f"{level}-{level}:{s}" for s, level in table)
+
+
+def mon_line(entry, ids):
+    species, level = entry
+    return f"{species}:{level}:{BERRY_JUICE if species == ids['SHUCKLE'] else 0}"
+
+
+def dex_problems(result, prefix, table, ids, modified):
+    """A species only found in the cave is marked once, at the cave, exactly when
+    the table in use holds it. A modified build also marks the cave for Zubat."""
+    problems, cave = [], set()
+    present = {s for s, _ in table}
+    for name in CAVE_SPECIES[1:]:
+        key = f"{prefix}dex_{ids[name]}"
+        count, _, marks = result.get(key, "?:").partition(":")
+        if count != str(int(ids[name] in present)):
+            problems.append(f"{key} count {count}, wanted {int(ids[name] in present)}")
+        cave.update(marks.split(",") if marks else [])
+    if len(cave) > 1:
+        problems.append(f"{prefix}cave markers differ: {sorted(cave)}")
+    zubat = result.get(f"{prefix}dex_{ids['ZUBAT']}", "0:").partition(":")[2].split(",")
+    if modified and cave and not cave <= set(zubat):
+        problems.append(f"{prefix}Zubat is not marked at the cave")
+    return problems
+
+
+def judge(phase, source, options, result, ids, kind, data):
     wanted, problems = {}, []
     if source:
         wanted["load_status"] = "1"
     selected = SELECTED if (source or "").startswith("select") else 0
+    linked = data[kind]
 
     if phase == "make":
         wanted.update(selection="0", saved="1", saved_selection="0")
@@ -216,25 +315,37 @@ def judge(name, build, phase, source, options, result, ids, expected):
     elif phase in ("cave", "nearby"):
         wanted["weights"] = ",".join(map(str, WEIGHTS))
         if phase == "cave":
-            table = earthbrown if build == "earthbrown" else retail[selected]
-            wanted.update({f"slot_{i}": f"{s}:{level}" for i, (s, level) in enumerate(table)})
+            table = linked[selected if kind == "stock" else 0]
+            wanted["tables"] = str(len(linked))
+            wanted.update({f"table_{k}": table_line(data["rate"], t) for k, t in enumerate(linked)})
+            wanted["range_demo"] = "3,4,5"
+            wanted.update({f"levels_{i}": str(level) for i, (_, level) in enumerate(table)})
+            wanted.update({f"slot_{i}": mon_line(entry, ids) for i, entry in enumerate(table)})
             wanted.update(selection=str(selected), selection_after=str(selected))
-            present = {s for s, _ in table}
-            wanted.update({f"dex_{ids[n]}": str(int(ids[n] in present)) for n in CAVE_SPECIES[1:]})
+            problems += dex_problems(result, "", table, ids, kind != "stock")
             if options.get("catch") is not None:
-                s, level = earthbrown[CATCH_SLOT]
+                s, level = table[CATCH_SLOT]
                 wanted.update(party_count="1", caught_wild=f"{s}:{level}", party_count_after="2",
                               saved="1", saved_selection=str(selected))
                 if not result.get("caught", "").startswith(f"{s}:{level}:"):
                     problems.append(f"caught {result.get('caught')}")
         else:
-            for i, (s, low, high) in enumerate(bush):
+            for i, (s, low, high) in enumerate(data["bush"]):
                 got = result.get(f"slot_{i}", "0:0").split(":")
                 if int(got[0]) != s or not low <= int(got[1]) <= high:
                     problems.append(f"slot_{i} {':'.join(got)}, wanted {s}:{low}-{high}")
+    elif phase == "selector":
+        for value in options["values"]:
+            table = linked[value if kind == "stock" and value < len(linked) else 0]
+            prefix = f"sel{value}_"
+            wanted[f"{prefix}selection"] = str(value)
+            wanted.update({f"{prefix}slot_{i}": mon_line(table[i], ids) for i in options["slots"]})
+            problems += dex_problems(result, prefix, table, ids, kind != "stock")
     elif phase == "natural":
         wanted["missing"] = "0"
-        legal = {f"{s}:{level}" for s, level in earthbrown}
+        # The held item roll is not controlled here, so allow every item the species can hold.
+        items = {ids["SHUCKLE"]: (BERRY_JUICE,), ids["TEDDIURSA"]: (0, ORAN_BERRY, SITRUS_BERRY)}
+        legal = {f"{s}:{level}:{item}" for s, level in linked[0] for item in items.get(s, (0,))}
         stray = set(result.get("pairs", "").split()) - legal
         if stray:
             problems.append(f"encounters outside the table: {sorted(stray)}")
@@ -251,13 +362,18 @@ def judge(name, build, phase, source, options, result, ids, expected):
 
 def summary(phase, result, names):
     def mon(value):
-        species, level = value.split(":")[:2]
-        return f"{names.get(int(species), species)} L{level}"
+        parts = value.split(":")
+        return f"{names.get(int(parts[0]), parts[0])} L{parts[1]}"
 
     lines = []
-    if "slot_0" in result:
-        lines.append("    slots " + ", ".join(f"{i}={mon(result[f'slot_{i}'])}" for i in range(12)
-                                             if f"slot_{i}" in result))
+    slots = [(i, result[f"slot_{i}"]) for i in range(12) if f"slot_{i}" in result]
+    if slots:
+        lines.append("    slots " + ", ".join(
+            f"{i}={mon(v)}" + (f" item {v.split(':')[2]}" if v.split(":")[2:] not in ([], ["0"]) else "")
+            for i, v in slots))
+    if "table_0" in result:
+        lines.append(f"    {result['tables']} linked cave tables, walking rate {result['table_0'].split()[0]}, "
+                     f"range 3-5 gives levels {result['range_demo']}")
     for key in ("weights", "selection", "selection_after", "caught", "party_second", "walk_into_water", "after_a",
                 "on_water", "back_ashore", "entered"):
         if key in result:
@@ -265,6 +381,10 @@ def summary(phase, result, names):
             if key in ("caught", "party_second"):
                 value = f"{mon(value)} personality {value.split(':')[2]}"
             lines.append(f"    {key}: {value}")
+    if phase == "selector":
+        walked = [(k, v) for k, v in result.items() if "_slot_" in k]
+        seen = sorted({mon(v) for _, v in walked})
+        lines.append(f"    {len(walked)} encounters over the selector values: {', '.join(seen)}")
     if phase == "natural" and "counts" in result:
         counts = [c.split(":") for c in result["counts"].split()]
         lines.append(f"    {result['encounters']} uncontrolled encounters: "
@@ -278,12 +398,10 @@ def main():
     parser.add_argument("--msys", default=r"C:\msys64")
     parser.add_argument("--workdir", default=str(REPO / "build" / "alteringcave-test"),
                         help="must be outside %%TEMP%%, or mGBA stops on a warning dialog")
-    parser.add_argument("--stock10", default=str(REPO / "pokefirered"), help="ROM path without extension")
-    parser.add_argument("--stock11", default=str(REPO / "pokefirered_rev1"))
-    parser.add_argument("--earthbrown", default=str(REPO / "pokeearthbrown"))
-    parser.add_argument("--prechange", default=str(REPO / "build" / "alteringcave-test" / "prechange" / "pokeearthbrown"))
+    for name, (path, _, _) in BUILDS.items():
+        parser.add_argument(f"--{name}", default=str(path), help="ROM path without extension")
     parser.add_argument("--jobs", nargs="+", help="default: all. A job needs the save of the job it continues.")
-    parser.add_argument("--timeout", type=int, default=900, help="seconds per mGBA run")
+    parser.add_argument("--timeout", type=int, default=1800, help="seconds per mGBA run")
     args = parser.parse_args()
 
     work = Path(args.workdir).resolve()
@@ -295,10 +413,10 @@ def main():
 
     ids = species_ids()
     names = {number: name.title() for name, number in ids.items()}
-    expected = tables()
+    expected = {version: tables(version) for version in {version for _, version, _ in BUILDS.values()}}
     config = {"stub": list(build_stub(args, work)), "map": map_ids(),
               "slotRolls": [sum(WEIGHTS[:i]) for i in range(12)],
-              "dexSpecies": [ids[n] for n in CAVE_SPECIES[1:]],
+              "dexSpecies": [ids[n] for n in CAVE_SPECIES],
               "sixIslandFlag": flag_value("FLAG_WORLD_MAP_SIX_ISLAND"), "badgeFlag": flag_value("FLAG_BADGE05_GET")}
 
     table = jobs()
@@ -309,23 +427,36 @@ def main():
     failed = 0
     for job in chosen:
         build, phase, source, options = table[job]
+        _, version, kind = BUILDS[build]
+        data = expected[version]
+        options = dict(options)
+        if phase == "natural":
+            options["species"] = [ids[n] for n in CAVE_SPECIES]
         started = time.time()
-        result = {}
+        result, note = {}, ""
         try:
             save = work / source / "game.sav" if source else None
             result = run_job(args, work, builds[build], work / job, dict(config, phase=phase, opts=options), save)
-            problems = judge(job, build, phase, source, options, result, ids, expected)
-            if source == "selected-earthbrown":
+            problems = judge(phase, source, options, result, ids, kind, data)
+            if source and source.startswith("selected-"):
                 # Same species, level and personality as the catch, after a reload.
                 caught = read_log(work / source / "run.log").get("caught")
                 if not caught or result.get("party_count") != "2" or result.get("party_second") != caught:
                     problems.append(f"caught {caught}, reloaded {result.get('party_second')}")
+            if job == f"default-{build}" and kind == "prechange":
+                # The new assertions must not be satisfied by the previous pool.
+                new = judge(phase, source, options, result, ids, "modified", data)
+                wanted = [p for p in new if p.startswith(("slot_6 ", "slot_7 "))]
+                if len(wanted) != 2:
+                    problems.append("the new Zubat 16 and Mareep 3 assertions did not fail on the previous pool")
+                note = "\n    new assertions fail here as expected: " + "; ".join(wanted)
         except (RuntimeError, OSError, ValueError, KeyError) as error:
             problems = [str(error)]
         failed += bool(problems)
         verdict = "FAIL: " + "; ".join(problems[:4]) if problems else "PASS"
-        print(f"{job:<22} {build:<10} {time.time() - started:5.0f}s  {verdict}", flush=True)
-        print(summary(phase, result, names), flush=True)
+        print(f"{job:<24} {build:<14} {time.time() - started:5.0f}s  {verdict}", flush=True)
+        print(summary(phase, result, names) + note, flush=True)
+    print(f"{len(chosen) - failed} of {len(chosen)} jobs passed")
     sys.exit(f"{failed} job(s) failed" if failed else 0)
 
 

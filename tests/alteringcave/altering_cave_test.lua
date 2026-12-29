@@ -1,12 +1,14 @@
 -- Altering Cave encounter test, autorun inside mGBA 0.11. run.py prepends a CFG
 -- table (phase, options, symbols, stub bytes, map ids, log and shot folder).
 --
--- Encounters come from walking with button input. The only thing controlled is
--- the 0-99 land slot roll, replaced right after Random() returns it. Game
--- functions are called to build a starting state (party, warp, flags), to run
--- the Mystery Event script and to read results.
+-- Encounters come from walking with button input. The controlled values are
+-- three Random() results, replaced right after the call returns: the 0-99 land
+-- slot roll, the level roll and the held item roll. Game functions are called to
+-- build a starting state (party, warp, flags), to run the Mystery Event script
+-- and to read results. The encounter tables are also read straight from the ROM.
 
-local MAILBOX, STUB, SCRATCH = 0x0203FC00, 0x0203FD00, 0x0203FCC0 -- unused top of EWRAM
+-- Unused top of EWRAM. run.py checks that no symbol starts at or above STUB.
+local MAILBOX, STUB, RANGE_ENTRY, MARKERS = 0x0203FC00, 0x0203FD00, 0x0203FDF0, 0x0203FE00
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local S, M, O = CFG.sym, CFG.map, CFG.opts
 
@@ -76,15 +78,74 @@ end
 local function selection() return call("VarGet", VAR_ALTERING_CAVE_WILD_SET) & 0xFFFF end
 
 ---------------------------------------------------------------------------
--- The controlled slot roll
+-- The controlled rolls
 ---------------------------------------------------------------------------
-local forced, rolls = nil, 0
+local forced, forcedLevel, forcedHeld, rolls = nil, nil, nil, 0
 
 local function watchRolls()
     emu:setBreakpoint(function()
         rolls = rolls + 1
         if forced then emu:writeRegister("r0", forced) end
     end, CFG.rollAddress)
+    emu:setBreakpoint(function()
+        if forcedLevel then emu:writeRegister("r0", forcedLevel) end
+    end, CFG.levelAddress)
+    emu:setBreakpoint(function()
+        if forcedHeld then emu:writeRegister("r0", forcedHeld) end
+    end, CFG.heldAddress)
+end
+
+---------------------------------------------------------------------------
+-- The linked encounter tables
+---------------------------------------------------------------------------
+-- The cave's land info pointers, in the order the game would index them.
+local function caveInfos()
+    local found = {}
+    local address = S.gWildMonHeaders
+    for _ = 1, 600 do
+        local group, number = emu:read8(address), emu:read8(address + 1)
+        if group == 0xFF and number == 0xFF then break end
+        if group + 256 * number == M.CAVE then found[#found + 1] = emu:read32(address + 4) end
+        address = address + 20
+    end
+    return found
+end
+
+local function logTables()
+    local infos = caveInfos()
+    log("tables", #infos)
+    for k, info in ipairs(infos) do
+        local mons = emu:read32(info + 4)
+        local slots = {}
+        for slot = 0, 11 do
+            local entry = mons + 4 * slot
+            slots[#slots + 1] = string.format("%d-%d:%d", emu:read8(entry), emu:read8(entry + 1), emu:read16(entry + 2))
+        end
+        log("table_" .. (k - 1), emu:read8(info) .. " " .. table.concat(slots, " "))
+    end
+end
+
+-- Every level ChooseWildMonLevel can give for one table entry.
+local function levelsOf(entry)
+    local seen, list = {}, {}
+    for _, roll in ipairs({0, 1, 2, 3, 65535}) do
+        forcedLevel = roll
+        local level = call("ChooseWildMonLevel", entry) & 0xFF
+        if not seen[level] then seen[level], list[#list + 1] = true, level end
+    end
+    forcedLevel = nil
+    table.sort(list)
+    return table.concat(list, ",")
+end
+
+local function levelSweep(index)
+    local mons = emu:read32(caveInfos()[index + 1] + 4)
+    for slot = 0, 11 do log("levels_" .. slot, levelsOf(mons + 4 * slot)) end
+    -- What a ranged entry would do: every level in between comes up too.
+    emu:write8(RANGE_ENTRY, 3)
+    emu:write8(RANGE_ENTRY + 1, 5)
+    emu:write16(RANGE_ENTRY + 2, 0)
+    log("range_demo", levelsOf(RANGE_ENTRY))
 end
 
 -- How many of the 100 possible rolls pick each slot, asked of the ROM itself.
@@ -204,8 +265,8 @@ end
 ---------------------------------------------------------------------------
 -- Walk back and forth on a clear stretch of one row until a battle starts, then
 -- return the wild Pokemon's species and level.
-local function meet(roll, left, right)
-    forced = roll
+local function meet(roll, left, right, levelRoll)
+    forced, forcedLevel, forcedHeld = roll, levelRoll, roll and 0 or nil
     local before = rolls
     emu:write16(S.gBattleMons + 0x58, 0)
     local key = RIGHT
@@ -225,9 +286,11 @@ local function meet(roll, left, right)
     waitFor("wild battle", 3000, function()
         return inBattle() and isCb2("BattleMainCB2") and emu:read16(S.gBattleMons + 0x58) ~= 0
     end)
-    forced = nil
+    forced, forcedLevel, forcedHeld = nil, nil, nil
     check(rolls > before, "the battle did not come from a land slot roll")
-    return emu:read16(S.gBattleMons + 0x58), emu:read8(S.gBattleMons + 0x58 + 0x2A)
+    -- The opposing battler: species, level and held item.
+    local foe = S.gBattleMons + 0x58
+    return emu:read16(foe), emu:read8(foe + 0x2A), emu:read16(foe + 0x2E)
 end
 
 local function runAway()
@@ -261,20 +324,26 @@ local function catch()
     settle()
 end
 
-local function everySlot(left, right)
-    for slot, roll in ipairs(CFG.slotRolls) do
-        local species, level = meet(roll, left, right)
-        log("slot_" .. (slot - 1), species .. ":" .. level)
-        if slot == 1 then emu:screenshot(CFG.dir .. "/first-encounter.png") end
-        runAway()
-    end
+local function walk(prefix, slot, left, right, levelRoll)
+    local species, level, item = meet(CFG.slotRolls[slot + 1], left, right, levelRoll)
+    log(prefix .. slot, species .. ":" .. level .. ":" .. item)
+    emu:screenshot(CFG.dir .. "/encounter-" .. prefix .. slot .. ".png")
+    runAway()
 end
 
-local function logDexAreas()
+local function everySlot(left, right, levelRoll)
+    for slot = 0, 11 do walk("slot_", slot, left, right, levelRoll) end
+end
+
+-- For each species, how many areas the Pokedex marks and where.
+local function logDexAreas(prefix)
     -- The area screen only marks islands the player has visited.
     call("FlagSet", CFG.sixIslandFlag)
     for _, species in ipairs(CFG.dexSpecies) do
-        log("dex_" .. species, call("GetSpeciesPokedexAreaMarkers", species, SCRATCH))
+        local count = call("GetSpeciesPokedexAreaMarkers", species, MARKERS)
+        local marks = {}
+        for i = 0, count - 1 do marks[#marks + 1] = string.format("%04x", emu:read16(MARKERS + 4 * i)) end
+        log((prefix or "") .. "dex_" .. species, count .. ":" .. table.concat(marks, ","))
     end
 end
 
@@ -323,12 +392,14 @@ function PHASES.cave()
     check(map() == M.CAVE, "not in Altering Cave")
     log("selection", selection())
     logParty()
+    logTables()
+    levelSweep(O.active or 0)
     measureWeights()
-    everySlot(CAVE_LEFT, CAVE_RIGHT)
+    everySlot(CAVE_LEFT, CAVE_RIGHT, O.levelRoll or 0)
     logDexAreas()
     if O.catch then
         check(call("AddBagItem", MASTER_BALL, 1) & 0xFF == 1, "no Master Ball")
-        local species, level = meet(CFG.slotRolls[O.catch + 1], CAVE_LEFT, CAVE_RIGHT)
+        local species, level = meet(CFG.slotRolls[O.catch + 1], CAVE_LEFT, CAVE_RIGHT, 0)
         log("caught_wild", species .. ":" .. level)
         catch()
         log("party_count_after", emu:read8(S.gPlayerPartyCount))
@@ -338,6 +409,19 @@ function PHASES.cave()
     if O.save then save() end
 end
 
+-- Put each selector value in the save block and walk the listed slots.
+function PHASES.selector()
+    continueGame()
+    check(map() == M.CAVE, "not in Altering Cave")
+    for _, value in ipairs(O.values) do
+        call("VarSet", VAR_ALTERING_CAVE_WILD_SET, value)
+        local prefix = "sel" .. value .. "_"
+        log(prefix .. "selection", selection())
+        for _, slot in ipairs(O.slots) do walk(prefix .. "slot_", slot, CAVE_LEFT, CAVE_RIGHT, 0) end
+        logDexAreas(prefix)
+    end
+end
+
 -- Walk with no control at all until every species in the list has appeared.
 function PHASES.natural()
     continueGame()
@@ -345,10 +429,10 @@ function PHASES.natural()
     for _, species in ipairs(O.species) do missing[species], left = true, left + 1 end
     local counts, pairsSeen, total = {}, {}, 0
     while left > 0 and total < O.limit do
-        local species, level = meet(nil, CAVE_LEFT, CAVE_RIGHT)
+        local species, level, item = meet(nil, CAVE_LEFT, CAVE_RIGHT)
         total = total + 1
         counts[species] = (counts[species] or 0) + 1
-        pairsSeen[species .. ":" .. level] = true
+        pairsSeen[species .. ":" .. level .. ":" .. item] = true
         if missing[species] then missing[species], left = false, left - 1 end
         runAway()
     end

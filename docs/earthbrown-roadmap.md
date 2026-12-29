@@ -240,21 +240,28 @@ In both games, all three flee from the basement of **Burned Tower in Ecruteak Ci
   - **Not tested.** Real hardware, including a cartridge RTC and how the colors look on a GBA or DS screen; emulators other than mGBA; link play; Pal Park; the Continue recap; and thunderstorm, fog, ash and sandstorm weather. The race job forces the VBlank; how often composition overruns one in ordinary play was not measured. A VBlank during a heap reset or release, or partway through the fade's CPU copy, was not forced, and `MODERN=1` builds were not built.
 
 - [ ] **Trade evolution service.** Add a reachable NPC who returns the player's selected Pokémon after triggering its eligible trade evolution. Preserve identity, moves, IVs, EVs, friendship and held-item requirements and consumption. Handle Everstone, cancellation, Eggs and invalid selections. Cover ordinary trade evolutions and held-item evolutions, and verify real GBA trades still work. A trade-back NPC is the intended convenience feature. A community-described code-execution workaround is outside the normal gameplay design. [Trade evolutions](https://bulbapedia.bulbagarden.net/wiki/Trade_Evolution)
-- [x] **Altering Cave (implemented).** EarthBrown puts Zubat and the eight alternate species in one always-available pool in the cave's existing location, behind the existing Rainbow Pass and Surf requirements. One pool was chosen over a rotating or NPC-unlocked table so that no new save state, clock or Johto content is needed and nothing can be missed. Walking encounter rate stays at FireRed's 5. Each land slot keeps the level its species' retail table has in that slot.
+- [x] **Altering Cave (implemented).** EarthBrown puts Zubat and the eight alternate species in one always-available pool in the cave's existing location, behind the existing Rainbow Pass and Surf requirements. One pool was chosen over a rotating or NPC-unlocked table so that no new save state, clock or Johto content is needed and nothing can be missed. Walking encounter rate stays at FireRed's 5. Each land slot is a copy of the same slot in that species' retail table, and Shuckle always holds its Berry Juice.
 
-  | Species | Slots | Levels | Weight |
+  | Slot | Species | Level | Weight |
   | --- | --- | --- | --- |
-  | Mareep | 0 | 7 | 20% |
-  | Pineco | 1 | 25 | 20% |
-  | Houndour | 2 | 14 | 10% |
-  | Teddiursa | 3 | 26 | 10% |
-  | Aipom | 4 | 22 | 10% |
-  | Shuckle | 5 | 24 | 10% |
-  | Smeargle | 8, 9 | 20, 26 | 8% |
-  | Stantler | 6, 10 | 28, 20 | 6% |
-  | Zubat | 7, 11 | 6, 14 | 6% |
+  | 0 | Stantler | 22 | 20% |
+  | 1 | Pineco | 25 | 20% |
+  | 2 | Houndour | 14 | 10% |
+  | 3 | Teddiursa | 26 | 10% |
+  | 4 | Aipom | 22 | 10% |
+  | 5 | Shuckle | 24 | 10% |
+  | 6 | Zubat | 16 | 5% |
+  | 7 | Mareep | 3 | 5% |
+  | 8 | Smeargle | 20 | 4% |
+  | 9 | Smeargle | 26 | 4% |
+  | 10 | Zubat | 8 | 1% |
+  | 11 | Mareep | 11 | 1% |
 
-  The pool is the `earthbrown_land_mons` entry in [wild_encounters.json](../src/data/wild_encounters.json). `VAR_ALTERING_CAVE_WILD_SET` is preserved and ignored by EarthBrown's [encounter](../src/wild_encounter.c) and [Pokédex area](../src/wild_pokemon_area.c) lookups. On 2026-12-27 `tests/alteringcave` passed in mGBA 0.11.0; hardware checks remain. If the Johto chapter later moves or gates the cave, keep every species reachable offline. [Altering Cave](https://bulbapedia.bulbagarden.net/wiki/Changing_Cave)
+  By species: Stantler 20% (L22), Pineco 20% (L25), Houndour 10% (L14), Teddiursa 10% (L26), Aipom 10% (L22), Shuckle 10% (L24), Smeargle 8% (L20, L26), Zubat 6% (L8, L16), Mareep 6% (L3, L11).
+
+  **Slot-limit compromises (2026-12-29).** The nine retail tables hold 54 species and level combinations, six per species, and there are 12 slots. The level roll picks every integer from a slot's minimum to its maximum, and retail levels are two apart, so a range would add levels retail never had; every slot therefore has one level. Level 16 Zubat exists only in slot 6 and level 3 Mareep only in slot 7, both 5% slots, so Mareep drops from 20% (L7) to 6% and Stantler rises from 6% to 20%. Level 7 Mareep, level 28 and 20 Stantler, and level 6 and 14 Zubat no longer appear.
+
+  The pool is the `earthbrown_land_mons` entry in [wild_encounters.json](../src/data/wild_encounters.json). `VAR_ALTERING_CAVE_WILD_SET` is preserved and ignored by EarthBrown's [encounter](../src/wild_encounter.c) and [Pokédex area](../src/wild_pokemon_area.c) lookups. On 2026-12-29 all 26 `tests/alteringcave` jobs passed in mGBA 0.11.0 (24 in one run; `natural-earthbrown` after correcting its held-item check, and `nearby-stock10` on rerun after the emulator exited early), with stock FireRed 1.0 and 1.1 as controls. The new level assertions fail on the build with the previous pool. `make compare_firered` and `make compare_firered_rev1` matched; linked EarthBrown content is 15,403,920 bytes. Hardware checks remain. If the Johto chapter later moves or gates the cave, keep every species reachable offline. [Altering Cave](https://bulbapedia.bulbagarden.net/wiki/Changing_Cave)
 - [ ] **In-game clock.** Evaluate Emerald's RTC and local-time offset implementation for the GBA target. Design clock setup and adjustment, day/night boundaries, save persistence, and a playable fallback for boards without working RTC hardware. Budget any state within the existing save blocks. Use the clock for Espeon and Umbreon friendship evolutions and audit other time-based evolutions. Test midnight rollover, power cycles, missing RTC and link/Pal Park save compatibility. [Emerald RTC source](https://github.com/pret/pokeemerald/blob/master/src/rtc.c)
   - **Clock foundation (implemented 2026-12-28).** Optional setup, viewing and adjustment at the bedroom wall clock, RTC time with a software fallback, save persistence and shared time queries. Other time-based content and physical hardware tests remain. [Clock document](earthbrown-clock.md)
   - **Espeon and Umbreon (implemented 2026-12-28).** The only time-based entries in the evolution table. `tests/eeveeevo` passed 19 jobs (586 checks) in mGBA 0.11.0; hardware, trading, link battles and Pal Park are untested with an evolved Eevee. See [Eevee's evolutions](earthbrown-clock.md#eevees-evolutions).

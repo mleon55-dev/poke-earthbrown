@@ -397,7 +397,7 @@ One row per species in any retail or EarthBrown encounter table. The location co
 | 165 | Ledyba | FR, LG | Yes | M12 | Walk Lv 9-14: Six Island: Pattern Bush |
 | 167 | Spinarak | FR, LG | Yes | M12 | Walk Lv 9-14: Six Island: Pattern Bush |
 | 177 | Natu | FR, LG | Yes | M12 | Walk Lv 15-20: Six Island: Ruin Valley |
-| 179 | Mareep | Event only (FR, LG) | Yes | M12 | Walk Lv 7: Six Island: Altering Cave (Surf via Pattern Bush) |
+| 179 | Mareep | Event only (FR, LG) | Yes | M12 | Walk Lv 3-11: Six Island: Altering Cave (Surf via Pattern Bush) |
 | 183 | Marill | LG | **No** | — | See Missing from EarthBrown |
 | 187 | Hoppip | FR, LG | Yes | M12 | Walk Lv 10-15: Five Island: Meadow; Walk Lv 6-16: Five Island: Memorial Pillar; Surf Lv 5-15: Five Island: Resort Gorgeous, Five Island: Water Labyrinth, Five Island: Meadow, Five Island: Memorial Pillar, Five Island |
 | 190 | Aipom | Event only (FR, LG) | Yes | M12 | Walk Lv 22: Six Island: Altering Cave (Surf via Pattern Bush) |
@@ -423,7 +423,7 @@ One row per species in any retail or EarthBrown encounter table. The location co
 | 227 | Skarmory | FR | Yes | M12 | Walk Lv 30: Seven Island: Sevault Canyon |
 | 228 | Houndour | Event only (FR, LG) | Yes | M12 | Walk Lv 14: Six Island: Altering Cave (Surf via Pattern Bush) |
 | 231 | Phanpy | FR, LG | Yes | M12 | Walk Lv 10-15: Seven Island: Sevault Canyon Entrance; Walk Lv 15: Seven Island: Sevault Canyon |
-| 234 | Stantler | Event only (FR, LG) | Yes | M12 | Walk Lv 20-28: Six Island: Altering Cave (Surf via Pattern Bush) |
+| 234 | Stantler | Event only (FR, LG) | Yes | M12 | Walk Lv 22: Six Island: Altering Cave (Surf via Pattern Bush) |
 | 235 | Smeargle | Event only (FR, LG) | Yes | M12 | Walk Lv 20-26: Six Island: Altering Cave (Surf via Pattern Bush) |
 | 246 | Larvitar | FR, LG | Yes | M12 | Walk Lv 15-20: Seven Island: Sevault Canyon |
 
