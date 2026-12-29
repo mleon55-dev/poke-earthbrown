@@ -179,7 +179,7 @@ TEXT = {
     "maude": "MAUDE",
     "note1": "NINA left without her friend.\nWalk 5,376 steps, then see her in\nLAVENDER's POK\u00e9MON CENTER.",
     "note2": "NINA left without her friend again.\nWalk 10,752 steps, then see her in\nLAVENDER's POK\u00e9MON CENTER.",
-    "note3": "NINA's gone. How many times do we\nhave to do this, old man? Walk\n21,504 steps, then go to LAVENDER.",
+    "note3": "How many times do we have to\nteach you this lesson, old man?\nWalk 21,504 steps. See NINA.",
     "noroom1": "5,376",
 }
 

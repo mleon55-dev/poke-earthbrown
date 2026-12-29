@@ -70,7 +70,7 @@ static const u8 sFirstPartnerName[] = _("BISCUIT");
 static const u8 sWaitSteps[EB_TRADE_MAX_TIER][7] = {_("5,376"), _("10,752"), _("21,504")};
 static const u8 sShameNote1[] = _("NINA left without her friend.\nWalk 5,376 steps, then see her in\nLAVENDER's POKéMON CENTER.");
 static const u8 sShameNote2[] = _("NINA left without her friend again.\nWalk 10,752 steps, then see her in\nLAVENDER's POKéMON CENTER.");
-static const u8 sShameNote3[] = _("NINA's gone. How many times do we\nhave to do this, old man? Walk\n21,504 steps, then go to LAVENDER.");
+static const u8 sShameNote3[] = _("How many times do we have to\nteach you this lesson, old man?\nWalk 21,504 steps. See NINA.");
 static const u8 *const sShameNotes[EB_TRADE_MAX_TIER] = {sShameNote1, sShameNote2, sShameNote3};
 
 static EWRAM_DATA u8 sExitMovement[PATH_MAX + 1] = {0};
