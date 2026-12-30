@@ -929,6 +929,10 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
   - [ ] Physical hardware, two-console link play and Pal Park.
   - [ ] Other regression suites.
 
+- [x] **Celadon meeting location** (Codex reviewed) — The Summary screen named a Celadon City met location "CELADON DEPT." while the player was inside the Department Store. Under `EARTHBROWN`, `GetMapNameGeneric_` (`src/region_map.c`), which only the Summary memo calls, now returns the stored location's own name. Ported from poke-fireleaf-definitive `49076b83f`. Display only: no stored value, save layout, link or Pal Park data changes.
+
+  Evidence (2026-12-30, mGBA 0.11.0, `tests/celadonmetlocation/run.py --prefix <pre-port ROM>`): `make earthbrown` and `make compare_firered_rev1` (`OK`) passed, and all 6 jobs passed. EarthBrown SHA-1 `5212e720e83a760226798e2f1370742cb174ff4d`. Stock FireRed 1.1 and the pre-port EarthBrown showed CELADON DEPT. on the ground floor, fifth floor, roof and elevator, including after Continue; EarthBrown showed CELADON CITY. PALLET TOWN, trade and fateful encounter memos were unaffected. Party count, decoded fields and raw records matched the fixture before and after viewing and after reload. One disposable stock save was used, with the party, met fields, flag and warps set by calling game functions. Hardware, link and Pal Park tests have not been run.
+
 ## Preserved glitches
 
 - **Nugget Bridge** — Keep the original repeatable Nugget exploit after losing to the Rocket and returning. Exclude the one-time reward fix from EarthBrown.
