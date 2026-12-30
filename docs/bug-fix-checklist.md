@@ -971,6 +971,53 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
   - [ ] Double battles, including Soft-Boiled from a partner position.
   - [ ] Other regression suites.
 
+- [x] **Cancelled Focus Punch and Rage in double battles** (Codex reviewed) — In doubles, pressing B on the right Pokémon to redo the left one's action leaves the cancelled move in `gChosenMoveByBattler`. A switch or item does not overwrite it, so a cancelled Focus Punch still charges and a cancelled Rage stays active. Ported from FireLeaf Definitive (`f8e310834`).
+
+  **Fix** (`EARTHBROWN` only, outside link battles). The `B_ACTION_CANCEL_PARTNER` case of `HandleTurnActionSelectionState` in `src/battle_main.c` sets the left Pokémon's remembered move to `MOVE_NONE`. The right Pokémon's selection is unchanged, and link battles keep the retail behavior. No save state, Pokémon data, move data or packet changes.
+
+  **Regression** (`tests/focuspunch/run.py`, private copy of mGBA 0.11.0, new game with no save): 42 of 42, fourteen scenarios on stock FireRed 1.1, pre-port EarthBrown and fixed EarthBrown, in a local double battle driven by button input. The scenarios and verdict logic are FireLeaf's; the fixture's mailbox is moved.
+
+  - Stock and pre-port: `plain-cancel` keeps Splash recorded, `cancel-switch` and `cancel-item` still charge Focus Punch, `cancel-partner-punch` charges both Pokémon, and `rage-cancel-item` keeps Rage active for a second Attack stage.
+  - Fixed: the cancelled move is `MOVE_NONE` and does not charge, only the right Pokémon charges in `cancel-partner-punch`, and Rage clears with only the X Attack's stage.
+  - Normal and interrupted Focus Punch, selecting it again, replacing it with another move, a partner switch, a switch, an item and uncancelled Rage behave the same on all three.
+  - `link-cancel-switch` sets `BATTLE_TYPE_LINK` only while B is handled, and fixed matches retail. This exercises the guard; it is not a link battle.
+
+  **Test mailbox.** FireLeaf's mailbox at `0x0203FC00` overlaps the last 8 bytes of `__malloc_current_mallinfo` (`0x0203FBE0`-`0x0203FC07`) on both EarthBrown builds, so the first 42/42 run wrote into linked memory during setup. Stock's linked EWRAM ends at `0x0203FBAF` and was clear. The verdicts here are from a rerun after the move; its three logs are byte-identical to the first run's.
+
+  | EWRAM range | Use |
+  | --- | --- |
+  | up to `0x0203FC07` (stock: `0x0203FBAF`) | linked data |
+  | `0x0203FD00`-`0x0203FD43` | stub, 68 bytes |
+  | `0x0203FE00`-`0x0203FE1F` | trainer party |
+  | `0x0203FF00`-`0x0203FF2F` | mailbox, 48 bytes (new) |
+
+  `tests/focuspunch/stub.s` is the roamer stub with the new mailbox; `tests/roamer/stub.s` is unchanged. `run.py` reads each ELF and stops if linked data, the mailbox, stub or party overlap, and this check rejects the old address on both EarthBrown ELFs. A one-off probe also compared the mailbox, stub and party bytes every frame between test calls: on all three ROMs the mailbox and party were zero after New Game, and nothing changed across 75,947 to 77,081 checks each.
+
+  **Offline replay** (`test_run_status.py`, five tests): the three fresh logs replayed at 42/42. All six altered copies (`done` removed, or `error` logged with `done` kept) exited 1 with the expected run-status line and unchanged scenario verdicts. In two altered copies of the fixed log, `cancel|264|2` changed to `cancel|0|2` or `cancel|264|0` failed only `link-cancel-switch` (41/42), reporting `(0, 2)` or `(264, 0)` where `(264, 2)` was wanted.
+
+  Run from the repository root with the ROM and ELF pairs in place. Use a new `--workdir` to keep these logs.
+
+  ```powershell
+  python -B tests/focuspunch/run.py --workdir build/focuspunch-test/recheck-focuspunch --mgba build\focuspunch-test\mailbox-0203ff00\mgba\mGBA.exe --stock-dir build/focuspunch-test/stock11 --fixed-dir build/focuspunch-test/fixed
+  python -B tests/focuspunch/test_run_status.py --workdir build/focuspunch-test/recheck-focuspunch -v
+  ```
+
+  `rtk proxy make earthbrown` passed and `make compare_firered_rev1` reported `OK`. Linked EarthBrown size is 15,403,920 bytes before and after (`HandleTurnActionSelectionState` grew 44 bytes, absorbed by alignment); the image is 16,777,216 bytes.
+
+  | ROM | Source | SHA-1 | Scenarios |
+  | --- | --- | --- | --- |
+  | Stock FireRed 1.1 | `578eb6844` plus the fix, which compiles out | `dd5945db9b930750cb39d00c84da8571feebf417` | 14/14 |
+  | Pre-port EarthBrown | `578eb6844` | `a9c43dbe2a14c5b1f235d4c59f12413aa3ec8e28` | 14/14 |
+  | Fixed | `578eb6844` plus this change, uncommitted | `68628652f720e06d7d72c2eaf83ee84122c849db` | 14/14 |
+
+  Local archives, ignored by Git: ROM, ELF and map files in `build/focuspunch-test/{stock11,prefix,fixed}/`. The rerun's raw logs, screenshots, replay output, probe and `SHA1SUMS` are in `build/focuspunch-test/mailbox-0203ff00/`. The first run's are in `build/focuspunch-test/archive-578eb6844/`.
+
+  Still pending:
+  - [ ] Two-console cable and Wireless Adapter battles with stock retail partners, including Union Room.
+  - [ ] Physical hardware.
+  - [ ] Rerun the fourteen scenarios on a build that includes the Sticky Hold fix, before publication, if it lands.
+  - [ ] Other regression suites.
+
 ## Preserved glitches
 
 - **Nugget Bridge** — Keep the original repeatable Nugget exploit after losing to the Rocket and returning. Exclude the one-time reward fix from EarthBrown.
