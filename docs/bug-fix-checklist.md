@@ -933,6 +933,20 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 
   Evidence (2026-12-30, mGBA 0.11.0, `tests/celadonmetlocation/run.py --prefix <pre-port ROM>`): `make earthbrown` and `make compare_firered_rev1` (`OK`) passed, and all 6 jobs passed. EarthBrown SHA-1 `5212e720e83a760226798e2f1370742cb174ff4d`. Stock FireRed 1.1 and the pre-port EarthBrown showed CELADON DEPT. on the ground floor, fifth floor, roof and elevator, including after Continue; EarthBrown showed CELADON CITY. PALLET TOWN, trade and fateful encounter memos were unaffected. Party count, decoded fields and raw records matched the fixture before and after viewing and after reload. One disposable stock save was used, with the party, met fields, flag and warps set by calling game functions. Hardware, link and Pal Park tests have not been run.
 
+- [x] **Move detail displays** — Show `---` where the move screens printed a number the battle code never uses. **Codex reviewed.** Ported from FireLeaf Definitive (`790164426`, `013da6ed9`).
+
+  **Fix** (`EARTHBROWN` only). Summary, Move Relearner and TM Case. Vital Throw shows no accuracy and Spit Up shows no power. 29 status moves whose battle scripts never roll accuracy also show none (`MoveShowsAccuracy` in `src/pokemon_summary_screen.c`); Skill Swap and Snatch are the two that are TMs. Move data and battle code are unchanged, and no save, Pokémon or link data is involved.
+
+  **Regression** (`tests/movedetails/run.py`, mGBA 0.11.0, new game with no save). Stock FireRed 1.1 and pre-fix EarthBrown each fail the same 64 of 87 rows with the old values (31 Summary, 31 Move Relearner, 2 TM Case); fixed passes all 87. Ordinary numeric and `---` controls match on all three ROMs, and `gBattleMoves` is byte-identical. At accuracy -6 against evasion +6, Vital Throw hit 24/24 and Pound 8/24 on each ROM. Spit Up failed with no Stockpile and dealt 60/120/180 on stock and 74/148/222 on both EarthBrown builds: the wild Blissey rolled Defense 41 and 33 respectively, with Attack 85 in all three. `replay.py` matched all 261 verdicts and rejected 11 broken copies of the fixed log, including short accuracy trials. Four mocked cleanup tests passed with and without an existing qt.ini, covering success, launch failure, kill failure and wait failure. The updated runner has not been tested live. `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`.
+
+  | ROM | SHA-1 |
+  | --- | --- |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` |
+  | Pre-fix EarthBrown (`154300805`) | `fccb9ee0c763a381aa9c3281134ca52633ff9f3c` |
+  | Fixed | `5cd24aa457baa5a229fd487d442d89490c426c02` |
+
+  **Limits.** Skill Swap is in no level-up learnset, so the test writes it over one Shuppet learnset entry in the emulator's ROM copy for the Move Relearner row. The Summary's select-a-move-to-forget view shares the changed function but is not driven. Physical hardware is untested.
+
 ## Preserved glitches
 
 - **Nugget Bridge** — Keep the original repeatable Nugget exploit after losing to the Rocket and returning. Exclude the one-time reward fix from EarthBrown.
