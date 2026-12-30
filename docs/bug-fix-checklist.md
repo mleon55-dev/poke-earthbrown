@@ -947,6 +947,30 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 
   **Limits.** Skill Swap is in no level-up learnset, so the test writes it over one Shuppet learnset entry in the emulator's ROM copy for the Move Relearner row. The Summary's select-a-move-to-forget view shares the changed function but is not driven. Physical hardware is untested.
 
+- [x] **Soft-Boiled egg transparency** (Codex reviewed) — Brick Break, Rage and Whirlpool leave alpha blending on, so Soft-Boiled's semi-transparent egg came out see-through. Ported from FireLeaf Definitive (`b4311b7e`).
+
+  **Fix** (`EARTHBROWN` only). `Move_SOFT_BOILED` in `data/battle_anim_scripts.s` runs `blendoff` before the egg is created. The empty shell's later fade is unchanged. Animation script only: no battle code, move data, save, Pokémon or link data.
+
+  **Regression** (`tests/softboiled/run.py`, mGBA 0.11.0, new game with no save): 30 of 30, ten cases on each ROM. Stock FireRed 1.1 and pre-port EarthBrown drew all 136 egg frames see-through in the seven trigger cases (Brick Break, Rage, Whirlpool, Brick Break a turn earlier, Whirlpool's trap turn, the user's own Brick Break, the foe's Soft-Boiled); fixed EarthBrown drew none. Plain Soft-Boiled, Brick Break with no Soft-Boiled and animations off are the non-trigger controls. Against pre-port, fixed EarthBrown had the same HP, messages, animation length and number of game-logic `Random()` calls, and screenshots differ only around frames where the blend registers differ.
+
+  **Fade.** On every animation in all three ROMs, `BLDCNT` is `0x3F40` and alpha runs 16/0 to 0/16 one level at a time over 47 consecutive frame records. Retail steps one level every third frame, not every frame. A level sometimes shows one record late in the once-per-frame register sample, on stock as well, so each level may start one record either side of that grid. Frame records must be consecutive from the animation's first frame through the fade.
+
+  `replay.py` matched all 30 verdicts on the archived logs, failed all seven pre-port trigger cases when judged as fixed, and failed five altered fixed logs on the expected check: fade records removed, a middle fade record removed, blend registers zeroed, blending left on for the frame before the fade, and one level held two records long.
+
+  `rtk make earthbrown` passed and `rtk make compare_firered_rev1` reported `OK`. Linked ROM size is 15,403,920 bytes before and after; the image is 16,777,216 bytes.
+
+  | ROM | SHA-1 |
+  | --- | --- |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` |
+  | Pre-port EarthBrown (`fec58387c`) | `650e0b19998aad4cc667a7e69a77b21c272397cc` |
+  | Fixed | `a9c43dbe2a14c5b1f235d4c59f12413aa3ec8e28` |
+
+  Still pending:
+  - [ ] Two-console cable and Wireless Adapter battles with stock retail partners, including Union Room.
+  - [ ] Physical hardware.
+  - [ ] Double battles, including Soft-Boiled from a partner position.
+  - [ ] Other regression suites.
+
 ## Preserved glitches
 
 - **Nugget Bridge** — Keep the original repeatable Nugget exploit after losing to the Rocket and returning. Exclude the one-time reward fix from EarthBrown.
