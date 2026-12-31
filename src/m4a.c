@@ -234,6 +234,15 @@ void m4aMPlayImmInit(struct MusicPlayerInfo *mplayInfo)
     s32 trackCount = mplayInfo->trackCount;
     struct MusicPlayerTrack *track = mplayInfo->tracks;
 
+#ifdef EARTHBROWN
+    // Lock the player, as the other track updates do. Otherwise the sound
+    // interrupt can start a note on a track that is about to be cleared, and
+    // nothing ever ends that note (stuck Thunder and Thunderbolt audio).
+    if (mplayInfo->ident != ID_NUMBER)
+        return;
+    mplayInfo->ident++;
+#endif
+
     while (trackCount > 0)
     {
         if (track->flags & MPT_FLG_EXIST)
@@ -252,6 +261,10 @@ void m4aMPlayImmInit(struct MusicPlayerInfo *mplayInfo)
         trackCount--;
         track++;
     }
+
+#ifdef EARTHBROWN
+    mplayInfo->ident = ID_NUMBER;
+#endif
 }
 
 void MPlayExtender(struct CgbChannel *cgbChans)

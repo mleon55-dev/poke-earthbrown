@@ -1027,6 +1027,91 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
   - [ ] Rerun the fourteen scenarios on a build that includes the Sticky Hold fix, before publication, if it lands.
   - [ ] Other regression suites.
 
+- [x] **Stuck audio** (reviewed) — Thunder or Thunderbolt with battle effects on can leave a looped sound playing until reset, and so can background music that is fading in. Ported from FireLeaf Definitive (`448abe423`).
+
+  **Cause.** `m4aMPlayImmInit` updates tracks without the player lock. A VBlank between its test of a track's start flag and its clearing of the track starts a note that the clear then forgets, so nothing ends it.
+
+  **Fix** (`EARTHBROWN` only). The function in `src/m4a.c` locks the music player while it works, as the other track updates do, and returns if the player is already locked. A VBlank during that window skips this player, and those chained after it, for one frame. The function grew from 72 to 104 bytes. No save state, Pokémon data, battle rule or packet changes. The Help System melody fix is a separate port and is not included.
+
+  **Regression** (`tests/thunderaudio/run.py`, private copy of mGBA 0.11.0 with its own `qt.ini`, new game with no save, base `0f5772939`): 168 of 168 runs met their expectation, 56 cases on each ROM. No run failed, was skipped or missed its requested track clear.
+
+  | ROM | SHA-1 | Judged as | Passed | Stuck sample note | Stuck tone note | Silent |
+  | --- | --- | --- | ---: | ---: | ---: | ---: |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` | stuck | 56 | 23 | 3 | 30 |
+  | Pre-port EarthBrown | `68628652f720e06d7d72c2eaf83ee84122c849db` | stuck | 56 | 23 | 3 | 30 |
+  | Fixed | `bc50f59063030e8a9f75f38b7a53ca23bba16089` | clean | 56 | 0 | 0 | 56 |
+
+  - Stock and pre-port had the same outcome in every case. Sample notes stuck in `thunder-1`, `3`, `5`, `7` and `10`-`13`, `thunderbolt-1`, `3`, `5`, `7`, `9`, `11` and `14`-`17`, `tackle-1`, `fadein-1`, `2` and `5`, and `fadeback-2`. Tone-generator notes stuck in `fadein-3`, `4` and `9`.
+  - A pass on a control does not always mean the bug showed. The 30 silent cases are the 6 unheld ones and 24 held ones that unfixed code survives.
+  - All 50 held cases on each ROM recorded the lock free on stock and pre-port and taken on fixed. All 17 forced fade-in cases had one matching hold and resume with VBlank advancing. Natural cases recorded none.
+  - The six unheld cases had the same track-clear counts, turn lengths and music peaks on pre-port and fixed.
+
+  **Tightened verdicts** (after the runs; applied to the same logs offline). The live runner, replay and negative controls now share these rules:
+
+  - A log needs exactly one `done|1` and no `error` record. Repeats are kept when parsing.
+  - A held battle case needs one complete hold, one matching resume and one injected clear of its track clear, on the first use of the move, with the VBlank counter advancing and the lock taken on fixed or free on stock and pre-port. Natural and effects-off cases may record none of the three.
+  - A forced case with no hold record is still listed as `UNREACHED`, and now fails the replay.
+
+  Before the change, `done|0`, a repeated `done|1`, a wrong battle lock or clear, a missing or repeated hold or resume and a stopped counter were all accepted, and a replay with one case unreached exited 0.
+
+  **Offline replay** (`replay.py`, no emulator): all 168 archived logs passed, 56 on each ROM including 18 fade-in cases, with none unreached, and were unchanged afterwards. The outcomes are those in the table. 168 unchanged copies passed, and each damaged copy was rejected for the intended reason, with no unexpected verdict:
+
+  | Damaged copies | Stock | Pre-port | Fixed | Total |
+  | --- | ---: | ---: | ---: | ---: |
+  | Earlier controls: PCM peak and orphans, and every fade-in control | 287 | 287 | 382 | 956 |
+  | Added: completion records, on all 56 logs | 224 | 224 | 224 | 672 |
+  | Added: held battle logs (33 per ROM, 12 copies each) | 396 | 396 | 396 | 1,188 |
+  | Added: unheld battle logs (5 per ROM, 3 copies each) | 15 | 15 | 15 | 45 |
+
+  The held copies cover a wrong lock, a wrong clear with and without the injected record agreeing, a missing or repeated hold, resume or injection, an unchanged VBlank counter and a hold on the second use. The stuck battle logs of both controls (19 each) now get them too; PCM peak and orphan damage still applies only where a log ends silent.
+
+  `make earthbrown` passed, and `make compare_firered_rev1` reported `OK` before and after the change. Linked EarthBrown size is 15,403,920 bytes before and after; the image is 16,777,216 bytes. All three ROMs have game code `BPRE`, maker `01`, version 1 and a valid header checksum, with the same logo bytes. The Game Freak header stays at `0x100`; 17 of its pointers moved with their tables.
+
+  **Test memory.** FireLeaf's mailboxes (`0x0203FBF0`, `0x0203FC00`) overlap `__malloc_current_mallinfo` on EarthBrown. The port uses `0x0203FD00`-`0x0203FF47`, and `run.py` stops if a ROM links anything there. Linked EWRAM ends at `0x0203FBB0` on stock and `0x0203FC08` on both EarthBrown builds. The call stub is shared with `tests/roamer/`, whose mailbox literal moved from `0x0203FC00` to `0x0203FD80` in the EWRAM audit (`b4053ac11`). `run.py` moves either one to `0x0203FF00` and stops unless the stub holds exactly one of them. This was checked offline on stubs built both ways; no live run has used the audited stub.
+
+  **Player, order and checker failures** (later, offline). Three gaps were reproduced on the rules above: all 99 held battle logs still passed with the hold and injection moved to the `BGM` player, all 150 held logs still passed with the resume before the hold, and a control checker that exited `0` or `2` with no output left the replay at exit `0`. Now:
+
+  - A held battle case must be on `SE1` or `SE2`. Fade-in cases stay on `BGM`.
+  - The hold must come before the resume in the log.
+  - The replay fails, naming the case, if the control checker exits nonzero or does not finish its report.
+
+  The 168 archived logs replayed again at 56/56 on each ROM, including 18 fade-in cases, with none failed or unreached. The 2,861 damaged copies above are byte-identical to the previous replay's and were still rejected. The new controls, counted separately, are 249 more, each rejected for its player or order: 33 `BGM` holds and 50 early resumes per ROM. `test_verdicts.py` passes 12 tests, with mocked silent exits of `0` and `2` and a normal checker run as the passing control. `SHA256SUMS` verified the archive. No ROM was built and mGBA was not launched, so the live runner has not run with these rules. Output is in `earthbrown-thunder-audio-replay-order/`, beside the checkouts.
+
+  **Complete checker reports** (later, offline). A checker that exited `0` with only the `unchanged` row and a success footer still left the replay at exit `0`. The replay now lists the copies a case calls for from its own log and expectation, using the checker's variant selection, and requires exactly one `PASS` for the unchanged copy and one `FAIL` for each damaged copy. A missing, duplicate, unknown or wrong verdict fails the replay, naming the ROM and case. `test_verdicts.py` passes 14 tests. The 168 archived logs replayed at 56/56 on each ROM, including 18 fade-in cases; 168 unchanged copies passed and 3,110 damaged copies were rejected, all byte-identical to the previous replay's. `SHA256SUMS` verified 1,616 archive files. No ROM was built and mGBA was not launched. Output is in `earthbrown-thunder-audio-replay-report/`, beside the checkouts.
+
+  **Single final footer** (later, offline). The replay accepted the checker's success footer anywhere in its report, any number of times. It now requires exactly one `0 unexpected verdict(s); original log unchanged` line, as the final line. A missing, misplaced or duplicate footer fails the replay, naming the ROM and case, even when the checker exits `0` with every verdict. `test_verdicts.py` passes 14 tests; the three new rewrites (footer before the first verdict, between verdicts, and repeated at the end) failed before the change. The 168 archived logs replayed with exit `0` at 56/56 on each ROM, including 18 fade-in cases, with none failed or unreached; 168 unchanged copies passed and 3,110 damaged copies were rejected. The whole output folder is identical to the previous replay's. The six ROM and ELF files used for symbols match the archived ones, `SHA256SUMS` verified 1,616 archive files and `git diff --check` passed. No ROM was built, no stub assembled and mGBA was not launched. Run from the repository root:
+
+  ```powershell
+  python -B tests/thunderaudio/test_verdicts.py -v
+  python -B tests/thunderaudio/replay.py --workdir ../earthbrown-thunder-audio-evidence/logs --out ../earthbrown-thunder-audio-replay-footer --stuck build/thunderaudio-roms/stock/pokefirered_rev1 build/thunderaudio-roms/prefix/pokeearthbrown --clean build/thunderaudio-roms/fixed/pokeearthbrown
+  diff -rq ../earthbrown-thunder-audio-replay-report ../earthbrown-thunder-audio-replay-footer
+  (cd ../earthbrown-thunder-audio-evidence && sha256sum -c SHA256SUMS)
+  git diff --check
+  ```
+
+  These are new EarthBrown results. The replay of FireLeaf's archived logs in the [port plan](earthbrown-thunder-audio-port-plan.md#offline-replay-of-the-fireleaf-archives) is separate and counts toward none of them.
+
+  To repeat, build the ROMs, keep a pre-fix EarthBrown, and put each `.gba` and `.elf` in `build/thunderaudio-roms/{stock,prefix,fixed}/`. Then run from the repository root:
+
+  ```powershell
+  python -B tests/thunderaudio/run.py --expect stuck --roms build/thunderaudio-roms/stock/pokefirered_rev1 build/thunderaudio-roms/prefix/pokeearthbrown
+  python -B tests/thunderaudio/run.py --expect clean --roms build/thunderaudio-roms/fixed/pokeearthbrown
+  python -B tests/thunderaudio/replay.py --out build/thunderaudio-replay --stuck build/thunderaudio-roms/stock/pokefirered_rev1 build/thunderaudio-roms/prefix/pokeearthbrown --clean build/thunderaudio-roms/fixed/pokeearthbrown
+  python -B tests/thunderaudio/test_verdicts.py -v
+  ```
+
+  `test_verdicts.py` needs no ROM or emulator. Add `--workdir <logs folder>` to the replay to read logs kept elsewhere.
+
+  Local archive, outside Git: `earthbrown-thunder-audio-evidence/`, beside the checkouts, with the ROM and ELF pairs, raw logs, the first replay, the harness as it was run and `SHA256SUMS`. The tightened replay is in `earthbrown-thunder-audio-replay-tightened/`.
+
+  Still pending:
+  - [ ] A live mGBA run with the current verdict rules.
+  - [ ] Physical hardware.
+  - [ ] Two-console cable and Wireless Adapter play with stock retail partners.
+  - [ ] Pal Park.
+  - [ ] Audio check together with the Help System melody fix, once that is ported.
+  - [ ] Other regression suites.
+
 ## Preserved glitches
 
 - **Nugget Bridge** — Keep the original repeatable Nugget exploit after losing to the Rocket and returning. Exclude the one-time reward fix from EarthBrown.
