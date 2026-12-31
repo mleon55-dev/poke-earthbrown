@@ -614,6 +614,15 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 
   Independent Codex review walked all 50 fishing headers per ROM in FireRed 1.0, FireRed 1.1 and the EarthBrown comparison pair. Both extra reads were outside the supported species values in those builds, so ordinary encounter data showed no incorrect marker. The EarthBrown ROMs differ by one byte at the lookup bound, and stock FireRed 1.1 matched the repository checksum. Fresh mGBA runs passed all 54 checks across the three ROMs, including closing and reopening the Area screen and the deliberately modified Bulbasaur test.
 
+  **Encounter merge follow-up reviewed 2026-12-27.** The regression now derives
+  current EarthBrown areas from the selected encounter overrides and adds Staryu
+  and Remoraid. All 66 species verdicts passed across nine jobs, including
+  close/reopen checks. Staryu appears in Vermilion City (6) and Cinnabar Island
+  (9); Remoraid appears in Resort Gorgeous (60), Water Labyrinth (61), and
+  Tanoby Ruins (71) only after the Sevii unlock. Stock and pre-fix controls
+  retain retail locations. The fresh run used a private copy with the proposed
+  EWRAM mailbox relocation; the EWRAM audit remains a separate change.
+
 - [x] **Foresight AI** — Score Foresight using the target's typing and evasion. **Reviewed 2026-12-27.**
 
   **Incorrect operands.** `AI_CV_Foresight` (`data/battle_ai_scripts.s`) should read the target: Foresight lets Normal and Fighting moves hit a Ghost, and makes accuracy ignore the target's evasion. It read the AI's own state in all three places: `get_user_type1`, `get_user_type2` and `if_stat_level_more_than AI_USER, STAT_EVASION, 8`.

@@ -5,15 +5,17 @@ IsSpeciesOnMap scans a fishing table with the 12-slot land count although it has
 10 slots. In the linked ROMs the two extra slots hold struct padding (species 0)
 and half of a ROM pointer (species 0x083C), so no real species can match. Every
 ROM is therefore expected to show exactly the areas derived from
-wild_encounters.json. What differs is the number of slots scanned: 12 on stock
-and pre-fix EarthBrown, 10 on fixed EarthBrown.
+wild_encounters.json. Stock and pre-fix EarthBrown (the controls) are judged
+against the retail tables and scan 12 slots. Fixed, current EarthBrown is judged
+against its earthbrown_*_mons tables where a map has them, as the build selects
+them, and scans 10.
 
 The "synthetic" run makes the over-read visible. It patches a COPY of each ROM so
 that slot 10 of Pallet Town's fishing table names Bulbasaur. The unfixed ROMs
 must then mark Pallet Town and the fixed ROM must not. No retail data does this.
 
 Each mGBA run starts a new game with no save file. A ROM whose path contains
-"prefix" or "firered" is expected to scan 12 slots.
+"prefix" or "firered" is treated as a control.
 
 mGBA's qt.ini is rewritten for each run and restored. Give --mgba a private copy
 of the portable folder if other mGBA tests may be running.
@@ -47,6 +49,8 @@ CASES = {
     "MAGIKARP": "fishing only, first slot, many locations",
     "DRAGONAIR": "fishing only, last slot (9)",
     "QWILFISH": "fishing only, Sevii only (progression)",
+    "STARYU": "fishing only, super rod slot 6, EarthBrown only",
+    "REMORAID": "fishing only, super rod slot 6, EarthBrown only, Sevii only",
     "BULBASAUR": "no wild location (Area Unknown)",
 }
 PALLET_PATCH = "sPalletTown_FireRed_FishingMonsInfo"
@@ -92,8 +96,12 @@ def source_data():
     return areas, tables, positions, sections, headers
 
 
-def expected_areas(species, unlocked, data):
-    """Area names in the order the game adds them: header order, one per matching map."""
+def expected_areas(species, unlocked, data, earthbrown):
+    """Area names in the order the game adds them: header order, one per matching map.
+
+    earthbrown picks each map's earthbrown_*_mons override over its retail table,
+    matching wild_encounters.json.txt.
+    """
     _, tables, _, sections, headers = data
     order = ["Kanto"] + ([f"Sevii{i}" for i in range(1, 8)] if unlocked else [])
     result, altering = [], 0
@@ -105,7 +113,8 @@ def expected_areas(species, unlocked, data):
                 continue
         if not any(mon["species"] == f"SPECIES_{species}"
                    for kind in ("land_mons", "water_mons", "fishing_mons", "rock_smash_mons")
-                   for mon in header.get(kind, {}).get("mons", [])):
+                   for mon in (earthbrown and header.get(f"earthbrown_{kind}")
+                               or header.get(kind, {})).get("mons", [])):
             continue
         result += [area for table in order for mapsec, area in tables[table] if mapsec == section]
     return result
@@ -216,7 +225,8 @@ def main():
 
     failed = 0
     for rom in args.roms:
-        slots = 12 if "prefix" in rom or "firered" in rom else 10
+        control = "prefix" in rom or "firered" in rom
+        slots = 12 if control else 10
         for scenario in args.scenarios:
             names = ["MAGIKARP", "BULBASAUR"] if scenario == "synthetic" else list(CASES)
             flags = [dex] + (sevii if scenario == "sevii" else [])
@@ -227,8 +237,8 @@ def main():
                 failed += 1
                 continue
             for name in sorted(names, key=species_ids.get):
-                wanted = expected_areas(name, scenario == "sevii", data)
-                if scenario == "synthetic" and name == "BULBASAUR" and slots == 12:
+                wanted = expected_areas(name, scenario == "sevii", data, not control)
+                if scenario == "synthetic" and name == "BULBASAUR" and control:
                     wanted = ["DEX_AREA_PALLET_TOWN"]
                 problems, got = judge(result, name, wanted, data, slots, species_ids[name])
                 failed += bool(problems)
