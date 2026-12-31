@@ -147,7 +147,7 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
 
   The pre-fix `.gba` and `.elf` are in `build/evolearn-test/prefix/`. Saving after evolution, physical hardware, link play and Pal Park remain untested. The other suites were outside this focused run.
 
-- [x] **Delayed Ability status cure** — Apply status-curing Abilities on entry, including lead and faint replacement. Check switching and Trace. **Reviewed 2026-12-27.**
+- [x] **Delayed Ability status cure** — Apply status-curing Abilities on entry, including lead and faint replacement. Check switching and Trace. **Reviewed 2026-12-27.** Follow-up reviewed.
 
   Cause: the status-curing check (`ABILITYEFFECT_IMMUNITY`) runs only as a move ends (`MOVEEND_IMMUNITY_ABILITIES`). Battle start (`TryDoEventsBeforeFirstTurn`), faint replacement (`BattleScript_HandleFaintedMon`, `HandleFaintedMonActions`) and Trace never run it, so a paralyzed Limber Pokémon keeps PAR, and moves at a quarter of its speed, until the first move ends. A voluntary switch already runs it (`BattleScript_ActionSwitch`), so it was delayed only for a Trace holder, whose Ability is copied after that check.
 
@@ -190,7 +190,7 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
   | `link-trace-lead`, `link-trace-faint`, `link-trace-switch` | PAR | Pass | PAR |
   | `link-switch` | Cured | Pass | Cured |
 
-  Every case checks that the battle reaches its later action menus, that the healthbox PAR icon agrees with memory at each one, and that the player can run. The `Random()` calls made by game logic before the check match the control in every case. Controls and link cases also match the control's turn order and RNG state.
+  Every case checks that the battle reaches its later action menus, that the healthbox PAR icon agrees with memory at each one, and that the player can run. The `Random()` calls made by game logic before the check match the control in every case. Controls and link cases also match the control's turn order, `Random()` calls and RNG advances outside VBlank (see the 2026-12-30 note below).
 
   Codex review follow-up (2026-12-27). `TryCureStatusOnEntry` wrote `gBattlescriptCurrInstr = BattleScript_FaintedMonEnd` before the link check, so a link-flagged call changed the battle-script cursor although the cure was skipped. It now returns on `BATTLE_TYPE_LINK` before that write. `TryCureStatusInScript` never wrote the cursor when flagged, and `TryCureStatusAfterTrace` only reaches it through the guarded helper.
 
@@ -217,6 +217,85 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
   Also not covered by the regression: trainer battles (the switch prompt and opposing replacements), doubles, Baton Pass, Roar and Whirlwind, Spikes, and curing Abilities other than Limber.
 
   Independent Codex review: verified the guard precedes the cursor assignment in `TryCureStatusOnEntry`. Rebuilt EarthBrown and checked `compare_firered_rev1` (`OK`), with ROM SHA-1 values matching those above. A fresh mGBA run passed all six link-flagged cases on stock FireRed 1.1 and fixed EarthBrown, including lead, replacement, switch and Trace paths. The archived pre-guard ROM failed the cursor assertion on the link lead (`0x00000000` changed to `0x081D8CC3`). Focused lead, faint and ordinary-switch runs passed on fixed EarthBrown; the archived pre-fix ROM reproduced the delayed cure for lead and faint. The broader 16-case results above are Claude's final run. Physical link play and the other battle paths listed here remain open.
+
+  RNG mismatch follow-up (2026-12-30). At `0f5772939`, `control-faint` and `link-trace-switch` failed the old raw-`gRngValue` comparison: EarthBrown's value at the last action menu was two advances ahead of stock's. Game logic made the same `Random()` calls from the same places. The difference was one dropped frame. The end of the turn is a single main loop iteration several frames long, which stock finishes with about one scanline to spare. `EarthBrownClock_Update` or `EarthBrownLighting_Update` alone is enough to miss that VBlank: removing either call still failed, removing both passed, and stock code with only a short busy-wait produced EarthBrown's exact values. In `link-trace-switch` the link flag had already been cleared. No game code changed.
+
+  The frame is real, so the action menu opens one frame later and later rolls in that battle draw from a shifted RNG state, as they would after a one-frame difference in input timing. The regression now subtracts the VBlank advances from each sample and compares the remainder with stock, and it compares the VBlank sites that call `Random()`. It no longer flags a difference in frame count alone. Link battles with the extra frame have not been tested on two consoles.
+
+  Stricter VBlank check (2026-12-30). Subtracting every call from a known VBlank site let an extra call at that site pass, as Codex showed. The script now logs each entry to `VBlankIntr` and `VBlankCB_Battle`, taken from the ELF of the ROM under test, and every `Random()` call they make. Each run of either handler must make exactly one call, and a sample may only subtract calls that were logged. The battle handler does not run on every VBlank, so the expected count comes from the entries actually seen. A run already under way when counting starts, or still under way when the log ends, may lack its call but may not have two. In the three ELFs below, each handler has exactly one `bl Random`.
+
+  Offline controls (`python -B tests/abilitycure/offline_controls.py`): the first 25 controls gave the required verdict for `control-faint` and `link-trace-switch`. A whole extra VBlank, with or without the battle callback, passes. An extra or missing call inside a handler run fails on the VBlank call count alone, even with the VBlank count and RNG adjusted to match. A call from a new place, a raised count with no logged call, a stray advance, a reseed, an extra battle `Random()` call and a broken link guard also fail. These controls use small built-in logs; `--run` applies them to a recorded run. On the archived 2026-12-30 logs, which have no handler entries, the stray-advance and reseed comparisons still fail as intended, the current build leaves the cursor alone in all six link cases, and the pre-guard build writes it in all six. The `link-*` cases cover the local guard branch only.
+
+  Callback and completion checks (2026-12-30). Codex showed that two `VBlankCB_Battle` runs inside one `VBlankIntr` passed, because each made its one call. `VBlankIntr` calls the battle callback at most once, so the judge now rejects a second entry before the next `VBlankIntr` entry. The log records no interrupt exit: an interrupt is taken to last until the next one begins. A log that starts partway through an interrupt may hold one battle callback before the first recorded entry, including one seen only by its `Random()` call. A log that ends partway may lack calls. Separately, the offline judge accepted `done|0`, a repeated `done|1` and an `error` followed by `done|1`. It now shares one validator with the live runner, which wants exactly one `done|1` and no `error` record.
+
+  Offline results for these changes: 47 of 47 controls gave the required verdict, the 25 earlier ones and 22 new ones (11 in each scenario). Turning off the callback check, its per-interrupt reset, the partial-callback rule or the new completion rule in a scratch copy made controls fail. A fake emulator drove the live runner through each completion case. On the archived logs, the RNG and link-guard checks above again gave 0 unexpected results, and 151 of 152 logs passed the completion validator. The other is an interrupted older-build run holding only `started|1`, with no verdict in `older.log`. Those logs have no handler entries, so they say nothing about the callback or per-run call counts.
+
+  Earlier archives, in the `poke-earthbrown-abilitycure-rng` worktree and ignored by Git: `build/abilitycure-rng/runs/full/` with `full.log` (16 scenarios on each of the three ROMs, before the stricter check) and `build/abilitycure-rng/strict/` (offline control logs and mock harness).
+
+  Final callback check (2026-12-30). Removing the last `VBlankCB_Battle` `Random()` record still passed, because the end of the log excused it. `VBlankIntr` makes its own call after the callback returns, so that call now closes the callback: a callback whose entry was logged must then have made exactly one call. A log that stops inside a callback, with no later `VBlankIntr` call, is still allowed. The new control removes only that record in each scenario; the judge without this check accepted both edits, on the built-in logs and on the fresh ones, and the fixed judge rejects both with the `VBlankCB_Battle` call-count diagnostic.
+
+  Live run (2026-12-30, mGBA 0.11.0, private copy, new output directory). The worktree was fast-forwarded to `b4053ac11`, which holds the EWRAM audit, so the run used its `0x0203FD80` mailbox, shared stub and preflight guard. No game source differs from `0f5772939`. `compare_firered_rev1` reported `OK`, the EarthBrown build had nothing to do, and each ROM matched its ELF.
+
+  | ROM | ROM SHA-1 | ELF SHA-1 | Result |
+  |---|---|---|---|
+  | FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` | `e734516ccdd356a8124595c42e0e0c77cce56c86` | 16/16 |
+  | Pre-fix EarthBrown | `41aa5546896ebcf783780ad2543bc30746b53a51` | `0c2537a378e1679c057e983ec79449e2b24e20ef` | 9/16 |
+  | EarthBrown | `68628652f720e06d7d72c2eaf83ee84122c849db` | `1f19fda0bd7085dcce5419a139ad1e8671234b06` | 16/16 |
+
+  The seven pre-fix failures are the expected ones: `lead`, `faint`, `trace-lead`, `trace-faint`, `trace-switch`, `foe-lead` and `faint-berry`. `run.py` therefore exits with code 1. All 48 logs are complete, with no miscounted or repeated callback across 149,045 `VBlankIntr` and 124,912 `VBlankCB_Battle` entries, and replaying them offline gave the same totals.
+
+  Commands, from the worktree (`--mgba` and `--workdir` were given as absolute paths):
+
+  ```sh
+  python -B tests/abilitycure/run.py --mgba <worktree>/build/abilitycure-rng/final/mgba/mGBA.exe --workdir <worktree>/build/abilitycure-rng/final/run --roms pokefirered_rev1 build/abilitycure-test/prefix/pokeearthbrown pokeearthbrown
+  python -B tests/abilitycure/offline_controls.py
+  python -B tests/abilitycure/offline_controls.py --run build/abilitycure-rng/final/run
+  python -B build/abilitycure-rng/final/replay.py . build/abilitycure-rng/final/run
+  python -B build/abilitycure-rng/strict/archived.py .
+  python -B tests/test_scratch.py
+  ```
+
+  Offline controls gave 49 of 49 required verdicts on the built-in logs and again on the fresh logs: the 47 earlier ones and the two new ones. The archive replay gave 0 unexpected RNG or link-guard results, the completion validator again passed 151 of the 152 archived logs, and the 18 audit tests passed. The raw logs and outputs are kept in `build/abilitycure-rng/final/`, ignored by Git. SHA-1: `full.log` `ae1806169a97248bbb2f0ba7db070c59ad8669fc`, `offline-controls-fresh.log` `9db7547b1c0de06d15d22b0e95d25b1bef7790bd`, and `raw-logs.sha1`, which lists all 48 raw logs, `298fd35671ca14086c244eeb327531d1eab7782e`.
+
+  Mixed retail cable and wireless battles and physical hardware are still pending. The `link-*` cases set the link flag locally and exercise only the link guard.
+
+  Callback order check (2026-12-30). `VBlankIntr` calls the battle callback before its own `Random()` call, but the judge accepted a `VBlankCB_Battle` entry logged after that call. With the callback's record also removed from the last callback, the missing call passed, as if the log stopped inside the callback. The judge now rejects such an entry and names the interrupt. The check resets at each `VBlankIntr` entry. In a log that starts partway through an interrupt, it also applies once that interrupt's own call is seen.
+
+  Two new controls in each scenario move the parent call ahead of the final callback entry, once keeping the callback's record and once removing it. The previous judge passed all four, on the built-in logs and on the archived ones (49 of 53 required verdicts on each). The updated judge gives 53 of 53 on each, and all four fail only on the callback order. Unedited and truncated logs still pass, and the missing-final-call control still fails on the call count.
+
+  This was an offline change: no ROM was rebuilt, no stub assembled and mGBA was not run, so the live run above still stands for the emulator results. All 48 of its raw logs match `raw-logs.sha1`. Rejudged, every verdict line is identical to the saved `full.log`: FireRed 1.1 16/16, pre-fix EarthBrown 9/16 with the same seven failures, EarthBrown 16/16, and no order violation. The archived `replay.py` gave the same totals. `git diff --check` was clean.
+
+  ```sh
+  python -B tests/abilitycure/offline_controls.py
+  python -B tests/abilitycure/offline_controls.py --run build/abilitycure-rng/final/run
+  python -B build/abilitycure-rng/order/rejudge.py
+  python -B build/abilitycure-rng/final/replay.py . build/abilitycure-rng/final/run
+  sha1sum -c build/abilitycure-rng/final/raw-logs.sha1
+  git diff --check
+  ```
+
+  The previous judge (`run-before.py`), `rejudge.py` and the outputs from before and after are in `build/abilitycure-rng/order/`, ignored by Git. Mixed retail cable and wireless battles and physical hardware are still pending. The `link-*` cases exercise only the link guard.
+
+  Partial-interrupt order check (2026-12-30). A log can start inside a `VBlankIntr` with neither handler's entry recorded. The judge accepted a `VBlankCB_Battle` `Random()` record there after the parent's, although the callback runs first. It now rejects that order before the first recorded `VBlankIntr` entry, where the order state resets. Callback call then parent call, or the parent call alone, still passes.
+
+  Three new controls in each scenario insert these records before the first interrupt entry and move the later sample counts and RNG states to match. The previous judge accepted the reversed pair (57 of 59 required verdicts on the built-in logs and on the archived ones). The updated judge gives 59 of 59 on each. The reversed pair fails on this diagnostic alone, in both `control-faint` and `link-trace-switch`:
+
+  ```text
+  VBlank callback order: the VBlankIntr under way when counting started recorded a VBlankCB_Battle Random() call after its own Random() call (1 in all)
+  ```
+
+  Offline again: no ROM was rebuilt, no stub assembled and mGBA was not run. All 48 raw logs match `raw-logs.sha1`, and every rejudged verdict line is identical to `full.log`: FireRed 1.1 16/16, pre-fix EarthBrown 9/16 with the same seven failures (`lead`, `faint`, `trace-lead`, `trace-faint`, `trace-switch`, `foe-lead`, `faint-berry`), EarthBrown 16/16, and no order violation. The archived `replay.py` gave the same totals. `git diff --check` was clean.
+
+  ```sh
+  python -B tests/abilitycure/offline_controls.py
+  python -B tests/abilitycure/offline_controls.py --run build/abilitycure-rng/final/run
+  python -B build/abilitycure-rng/order/rejudge.py
+  python -B build/abilitycure-rng/final/replay.py . build/abilitycure-rng/final/run
+  sha1sum -c build/abilitycure-rng/final/raw-logs.sha1
+  git diff --check
+  ```
+
+  The previous judge and the outputs from before and after are in `build/abilitycure-rng/partial/`, ignored by Git. Mixed retail cable and wireless battles and physical hardware are still pending. The `link-*` cases exercise only the link guard.
 
 - [x] **Multi-strike contact status** — Keep a contact Ability's status from leaking to the defender after a multi-hit move. **Reviewed 2026-12-27.**
 

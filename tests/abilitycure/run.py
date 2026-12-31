@@ -12,7 +12,22 @@ before any move can cure it through the ordinary end-of-move check.
 EarthBrown must be cured there. Stock is the control and is expected to show the
 delay. The "control-*" cases have an Ability that does not cure the status, and
 the "link-*" cases flag the battle as a link battle while Pokemon enter; both must
-match stock move for move, including the RNG state.
+match stock move for move, including every Random() call.
+
+The RNG also advances every VBlank, so its raw value depends on how many frames
+have passed. A build that runs a little longer can drop a frame where stock just
+makes it. Each sample therefore has the VBlank advances taken off before it is
+compared, which still catches any change to the RNG made by anything else. What
+is taken off is checked too: in every ROM each run of VBlankIntr and of
+VBlankCB_Battle must make exactly one Random() call, and the VBlank places that
+call it must be the same as in stock. VBlankIntr is the only caller of
+VBlankCB_Battle, so each VBlankIntr may hold at most one run of it. It makes its
+own Random() call after that run returns, so that call shows the run is over, and
+a run that begins after it in the same VBlankIntr is rejected as out of order. So
+is a battle callback call logged after it in the VBlankIntr already under way when
+counting started, which may have neither handler's entry. A log is judged only
+if it has no "error" record and exactly one "done|1".
+offline_controls.py shows, without mGBA, that these checks reject altered logs.
 
 The "link-*" cases also check that EarthBrown's cure helpers leave
 gBattlescriptCurrInstr alone while the battle is flagged. Stock and the build
@@ -56,6 +71,9 @@ PAR, BRN = 0x40, 0x10
 LIMBER, TRACE, RUN_AWAY, GUTS = 7, 36, 50, 62
 CHERI = 133
 MARKER = 0x0BADC0DE  # keep in step with ability_cure_test.lua
+BATTLE_SEED = 0x1234ABCD  # keep in step with ability_cure_test.lua
+# The VBlank handlers that advance the RNG, and the Random() calls each run makes.
+VBLANK_CALLS = {"VBlankIntr": 1, "VBlankCB_Battle": 1}
 HELPERS = ("TryCureStatusOnEntry", "TryCureStatusInScript")
 RAN = "4"  # B_OUTCOME_RAN
 
@@ -143,7 +161,7 @@ def caller(functions, address):
 
 def vblank_ranges(functions, table):
     starts = [a for a, _ in functions]
-    return [(table[name], starts[bisect.bisect(starts, table[name])]) for name in ("VBlankIntr", "VBlankCB_Battle")]
+    return [(name, table[name], starts[bisect.bisect(starts, table[name])]) for name in VBLANK_CALLS]
 
 
 def call_sites(args, rom):
@@ -196,18 +214,83 @@ def parse(log, functions=()):
     records, result, randoms = [], {}, []
     if not log.exists():
         return records, result
+    # Per handler: runs begun since counting started, and Random() calls in the latest.
+    runs, calls = dict.fromkeys(VBLANK_CALLS, 0), dict.fromkeys(VBLANK_CALLS, 0)
+    vblank_calls, miscounts, sites = 0, [], set()
+    # Battle callbacks in the current VBlankIntr, which lasts until the next one
+    # begins. Those before the first entry belong to a VBlankIntr already under
+    # way when counting started.
+    callbacks, repeats = 0, []
+    # Whether the current VBlankIntr has made its own Random() call, after which
+    # no battle callback can begin in it. Before the first entry it is the one
+    # under way when counting started.
+    intr_called, disorders = False, []
+
+    def current_intr():
+        return (f"VBlankIntr run {runs['VBlankIntr']}" if runs["VBlankIntr"]
+                else "the VBlankIntr under way when counting started")
+
+    def check_run(name, over):
+        # Run 0 is one already under way when counting started, and the log can
+        # end inside a run: neither has to have made its call, only no extra one.
+        expected = VBLANK_CALLS[name]
+        if calls[name] > expected or (over and runs[name] and calls[name] < expected):
+            problem = f"{name} run {runs[name]} made {calls[name]} Random() calls, expected {expected}"
+            if problem not in miscounts:  # a finished run can be checked twice
+                miscounts.append(problem)
+
     for line in log.read_text(errors="replace").splitlines():
         kind, *fields = line.split("|")
         if kind == "rand":
             if functions:
                 randoms.append(caller(functions, int(fields[0], 16)))
+        elif kind == "enter":
+            if functions:
+                check_run(fields[0], over=True)
+                runs[fields[0]] += 1
+                calls[fields[0]] = 0
+                if fields[0] == "VBlankIntr":
+                    callbacks, intr_called = 0, False
+                else:
+                    callbacks += 1
+                    if callbacks > 1:
+                        repeats.append(f"{current_intr()} ran VBlankCB_Battle more than once")
+                    if intr_called:
+                        disorders.append(f"{current_intr()} ran VBlankCB_Battle after its own Random() call")
+        elif kind == "vblank":
+            if functions:
+                name = caller(functions, int(fields[0], 16))
+                if fields[0] not in sites:
+                    sites.add(fields[0])
+                    result.setdefault("vblank", []).append(name)
+                calls[name] += 1
+                vblank_calls += 1
+                if name == "VBlankIntr":
+                    intr_called = True
+                # A call with no entry before the first VBlankIntr entry: counting
+                # started inside a battle callback, so that interrupt has had one.
+                if name == "VBlankCB_Battle" and not runs["VBlankIntr"] and not callbacks:
+                    callbacks = 1
+                    # With no entry to check, the call itself shows the order.
+                    if intr_called:
+                        disorders.append(f"{current_intr()} recorded a VBlankCB_Battle Random() call "
+                                         "after its own Random() call")
+                # VBlankIntr calls Random() after the battle callback returns,
+                # so a callback in this interrupt is over and must have made its
+                # call, even if the log ends before the next run of it.
+                elif name == "VBlankIntr" and callbacks:
+                    check_run("VBlankCB_Battle", over=True)
         elif kind == "cursor":
             result.setdefault("cursor", []).append(
                 (int(fields[0], 16), int(fields[1]), int(fields[2], 16), int(fields[3], 16)))
         elif kind == "msg":
             records.append({"kind": kind, "frame": int(fields[0]), "text": fields[1]})
         elif kind in ("move", "menu"):
-            record = {"kind": kind, "rng": fields[-1]}
+            record = {"kind": kind, "rng": fields[-1], "vblank": int(fields[-2])}
+            # Only calls seen above may be taken off the RNG.
+            if functions and record["vblank"] != vblank_calls:
+                miscounts.append(f"{kind} sample counts {record['vblank']} VBlank calls, "
+                                 f"the log has {vblank_calls}")
             if kind == "move":
                 record["mover"] = int(fields[0])
                 fields = fields[1:]
@@ -217,9 +300,47 @@ def parse(log, functions=()):
         elif kind == "end":
             result["outcome"] = fields[0]
             result["party"] = [int(v) for v in fields[1:]]
+        elif kind in ("done", "error"):
+            # Every one is kept, so a repeated completion record is seen.
+            result.setdefault(kind, []).append("|".join(fields))
         else:
             result[kind] = "|".join(fields)
+    if functions:
+        for name in VBLANK_CALLS:
+            check_run(name, over=False)
+    result["miscounts"] = miscounts
+    result["repeats"] = repeats
+    result["disorders"] = disorders
     return records, result
+
+
+def completion_problems(result):
+    """Why a parsed log is not a finished, error-free run. Empty if it is one.
+
+    The live runner and offline_controls.py both use this.
+    """
+    if not result:
+        return ["script never ran: no log"]
+    done = result.get("done", [])
+    problems = [f"script logged an error: {error}" for error in result.get("error", [])]
+    if not done:
+        problems.append("script did not finish: no done record")
+    elif done != ["1"]:
+        problems.append(f"wanted exactly one done|1, got {', '.join('done|' + value for value in done)}")
+    return problems
+
+
+def logic_advances(record):
+    """RNG advances from the battle seed to this sample that VBlank did not make.
+
+    None if the value cannot be reached from the seed, as after a reseed.
+    """
+    value, target = BATTLE_SEED, int(record["rng"], 16)
+    for count in range(1 << 20):
+        if value == target:
+            return count - record["vblank"]
+        value = (value * 0x41C64E6D + 0x6073) & 0xFFFFFFFF  # Random()
+    return None
 
 
 def turns(records):
@@ -236,10 +357,19 @@ def judge(kind, scenario, records, result):
     battler, species, stock, fixed = CASES[scenario]
     status, ability, item = fixed if kind == "earthbrown" and fixed else stock
     problems = []
+    miscounts = result.get("miscounts")
+    if miscounts:
+        problems.append(f"VBlank call count: {miscounts[0]} ({len(miscounts)} in all)")
+    repeats = result.get("repeats")
+    if repeats:
+        problems.append(f"VBlank callback count: {repeats[0]} ({len(repeats)} in all)")
+    disorders = result.get("disorders")
+    if disorders:
+        problems.append(f"VBlank callback order: {disorders[0]} ({len(disorders)} in all)")
     sampled = [i for i, r in enumerate(records)
                if r["kind"] != "msg" and r["mons"][battler]["species"] == species]
     if not sampled:
-        return [f"species {species} never became active"], "", None
+        return problems + [f"species {species} never became active"], "", None
     first = sampled[0]
     where, mon = describe(records[first], battler)
     abilities = ability if isinstance(ability, tuple) else (ability,)
@@ -277,9 +407,10 @@ def judge(kind, scenario, records, result):
     order = "".join(str(r["mover"]) for r in records if r["kind"] == "move")
     detail = (f"active at {where}: status=0x{mon['status']:02X} ability={mon['ability']} item={mon['item']} "
               f"random_calls={len(records[first]['logic'])} cured={cured_at} moves={order or '-'}")
-    states = [r["rng"] for r in records if r["kind"] != "msg"]
+    advances = [logic_advances(r) for r in records if r["kind"] != "msg"]
     return problems, detail, {"first_logic": records[first]["logic"], "turns": turns(records),
-                              "states": states, "order": order}
+                              "advances": advances, "order": order,
+                              "vblank_sites": sorted(result.get("vblank", []))}
 
 
 def compare(scenario, kind, seen, stock):
@@ -293,9 +424,14 @@ def compare(scenario, kind, seen, stock):
     if CASES[scenario][3] is None or scenario in STOCK_CURES_ON_ENTRY:
         if seen["turns"] != stock["turns"]:
             problems.append(f"turn order or Random() calls differ from stock: {seen['order']} vs {stock['order']}")
-    # Nothing is cured early here, so the frame count and RNG state match too.
-    if CASES[scenario][3] is None and seen["states"] != stock["states"]:
-        problems.append(f"RNG state differs from stock: {seen['states']} vs {stock['states']}")
+    # A new Random() call inside VBlank would otherwise be taken off with the rest.
+    if seen["vblank_sites"] != stock["vblank_sites"]:
+        problems.append(f"VBlank Random() call sites differ from stock: "
+                        f"{seen['vblank_sites']} vs {stock['vblank_sites']}")
+    # Nothing is cured early here, so apart from VBlank the RNG moves as in stock.
+    if CASES[scenario][3] is None and (None in seen["advances"] or seen["advances"] != stock["advances"]):
+        problems.append(f"RNG advances outside VBlank differ from stock: "
+                        f"{seen['advances']} vs {stock['advances']}")
     # The paralyzed lead is four times slower, so stock lets the foe move first.
     elif kind == "earthbrown" and scenario == "lead":
         if (stock["order"][:1], seen["order"][:1]) != ("1", "0"):
@@ -313,9 +449,10 @@ def run(args, work, rom, scenario, stub, syms):
     path = Path(shutil.copy(REPO / f"{rom}.gba", folder))
     log, script = folder / "run.log", work / "autorun.lua"
     table = ",".join(f"{k}={v}" for k, v in sym.items())
+    vblank = ",".join(f"{{'{name}',{start},{end}}}" for name, start, end in vblank_ranges(functions, sym))
     cfg = (f"local CFG = {{scenario='{scenario}', log=[[{log}]], dir=[[{folder.as_posix()}]], "
            f"stub={{{','.join(map(str, stub))}}}, sym={{{table}}}, "
-           f"vblank={{{','.join('{%d,%d}' % r for r in vblank_ranges(functions, sym))}}}, "
+           f"vblank={{{vblank}}}, "
            f"helpers={{{','.join(map(str, helpers))}}}, returns={{{','.join(map(str, sites))}}}}}\n")
     script.write_text(cfg + (HERE / "ability_cure_test.lua").read_text())
     settings = Path(args.mgba).parent / "qt.ini"
@@ -340,9 +477,9 @@ def run(args, work, rom, scenario, stub, syms):
         else:
             settings.write_bytes(saved)
     records, result = parse(log, functions)
-    if "error" in result or "done" not in result:
-        reason = result.get("error") or ("script ran but did not finish" if result else "script never ran")
-        return kind, [f"{reason} (see {log})"], "", None
+    unfinished = completion_problems(result)
+    if unfinished:
+        return kind, [f"{problem} (see {log})" for problem in unfinished], "", None
     problems, detail, seen = judge(kind, scenario, records, result)
     cursor_problems, cursor_detail = cursor_checks(rom, scenario, sites, result.get("cursor", []))
     return kind, cursor_problems + icon_checks(folder, records) + problems, detail + cursor_detail, seen

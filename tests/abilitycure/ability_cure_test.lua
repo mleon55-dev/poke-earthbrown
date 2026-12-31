@@ -8,11 +8,14 @@
 --
 -- Records, one per line:
 --   msg|frame|text                     each new battle message
---   move|battlers...|rng               as HandleAction_UseMove starts (breakpoint)
---   menu|battlers...|rng               each time the game asks the player to act
+--   move|battlers...|vblank|rng        as HandleAction_UseMove starts (breakpoint)
+--   menu|battlers...|vblank|rng        each time the game asks the player to act
 --   rand|caller                        each Random() call made by game logic
+--   enter|handler                      each time a VBlank handler starts
+--   vblank|caller                      each Random() call made by a VBlank handler
 --   cursor|site|flag|before|after      each EarthBrown cure helper call in a link case
 -- "battlers" is battler|species|status1|ability|item for battler 0, then 1.
+-- "vblank" counts the Random() calls made from VBlank since the battle was seeded.
 
 local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, RIGHT, LEFT, UP, DOWN, START = 1, 2, 16, 32, 64, 128, 8
@@ -111,6 +114,7 @@ local function message()
 end
 
 local battleStarted, lastMessage, cureShot = false, "", nil
+local vblankRandoms = 0
 local function watchMessages()
     if not battleStarted or not isCb2("BattleMainCB2") then return end
     local text = message()
@@ -134,6 +138,7 @@ local function state(kind)
             fields[#fields + 1] = tostring(value)
         end
     end
+    fields[#fields + 1] = tostring(vblankRandoms)
     fields[#fields + 1] = string.format("%08x", emu:read32(S.gRngValue))
     return fields
 end
@@ -178,13 +183,24 @@ local function watchCursor()
 end
 
 local function setBreakpoints()
-    -- The two VBlank callers advance the RNG every frame and are left out, so
-    -- what remains is what the game's logic consumed, whatever the frame count.
+    -- The two VBlank handlers advance the RNG every time they run. Their runs and
+    -- calls are logged apart from the game logic's, so run.py can check the calls
+    -- per run and compare what logic consumed, whatever the frame count. The
+    -- battle handler does not run on every VBlank.
+    for _, handler in ipairs(CFG.vblank) do
+        emu:setBreakpoint(function()
+            if battleStarted then log("enter", handler[1]) end
+        end, handler[2])
+    end
     emu:setBreakpoint(function()
         if not battleStarted then return end
         local caller = emu:readRegister("lr") & ~1
-        for _, range in ipairs(CFG.vblank) do
-            if caller >= range[1] and caller < range[2] then return end
+        for _, handler in ipairs(CFG.vblank) do
+            if caller >= handler[2] and caller < handler[3] then
+                vblankRandoms = vblankRandoms + 1
+                log("vblank", string.format("%08x", caller))
+                return
+            end
         end
         log("rand", string.format("%08x", caller))
     end, S.Random)
