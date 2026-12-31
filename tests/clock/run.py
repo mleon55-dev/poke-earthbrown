@@ -36,6 +36,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 
@@ -292,6 +294,8 @@ def main():
         try:
             if build not in syms:
                 names = SYMBOLS + (CLOCK_SYMBOLS if build in ("earthbrown", "none") else [])
+                scratch.preflight("clock", [args.earthbrown if build == "none" else roms[build]],
+                                  (HERE / "clock_test.lua").read_text(encoding="utf-8"), stub)
                 syms[build] = symbols(args, roms[build], names)
             previous, save = None, None
             if source:

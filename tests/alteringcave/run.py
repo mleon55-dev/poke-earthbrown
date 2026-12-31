@@ -33,6 +33,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, read_log, tool  # noqa: E402
@@ -140,9 +142,6 @@ def symbols(args, elf):
     missing = set(SYMBOLS) - set(found)
     if missing:
         sys.exit(f"{elf} is missing symbols: {sorted(missing)}")
-    high = [p[2] for p in parsed if 0x0203FD00 <= int(p[0], 16) < 0x02040000]
-    if high:
-        sys.exit(f"{elf}: the test's scratch area is in use by {high[:4]}")
     return found
 
 
@@ -423,6 +422,10 @@ def main():
     chosen = args.jobs or list(table)
     builds = {name: snapshot(args, work, name, getattr(args, name))
               for name in sorted({table[job][0] for job in chosen})}
+    # GetSpeciesPokedexAreaMarkers may fill the 120 entries the Pokedex allocates for it.
+    scratch.preflight("alteringcave", [getattr(args, name) for name in builds],
+                      (HERE / "altering_cave_test.lua").read_text(), config["stub"],
+                      {"RANGE_ENTRY": 4, "MARKERS": 120 * 4})
 
     failed = 0
     for job in chosen:

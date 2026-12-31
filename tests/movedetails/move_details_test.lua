@@ -3,7 +3,7 @@
 -- Each run starts a new game with no save file. Test state is created by
 -- calling the game's own functions.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, RIGHT, DOWN = 1, 2, 8, 16, 128
 local SNORLAX, MACHAMP, BLISSEY = 143, 68, 242
 local POUND, SPLASH, VITAL_THROW, STOCKPILE, SPIT_UP = 1, 150, 233, 254, 255

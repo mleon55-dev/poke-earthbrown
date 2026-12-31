@@ -9,7 +9,7 @@
 -- (party, Bag, warp, Safari mode), and flags, variables and the registered item
 -- are written so that no trainer interrupts and a walk has what it needs.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, SELECT, START, RIGHT, LEFT, UP, DOWN = 1, 2, 4, 8, 16, 32, 64, 128
 local KEYS = {U = UP, D = DOWN, L = LEFT, R = RIGHT}
 local S = CFG.sym

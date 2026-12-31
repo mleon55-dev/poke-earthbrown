@@ -6,7 +6,7 @@
 -- The script records heap use and checks navigation and party order. run.py
 -- judges the memory results, so a leaking ROM still gets every swap measured.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, DOWN = 1, 2, 8, 128
 local S = CFG.sym
 

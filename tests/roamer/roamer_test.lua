@@ -2,7 +2,7 @@
 -- table (scenario, phase, symbol addresses, stub bytes) before each launch.
 -- Test state is created by calling the game's own functions.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local ROAMER_OFFSET = 0x30D0
 local A, B, RIGHT, LEFT, UP, DOWN = 1, 2, 16, 32, 64, 128
 local SNORLAX, MEWTWO, WOBBUFFET = 143, 150, 202

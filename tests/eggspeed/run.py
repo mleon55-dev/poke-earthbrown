@@ -31,6 +31,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 
@@ -142,6 +144,8 @@ def main():
     const = constants(args)
     syms = symbols(args, args.rom)
     stub = list(roamer.build_stub(args, work))
+    scratch.preflight("eggspeed", [args.rom],
+                      (HERE / "egg_speed_test.lua").read_text(encoding="utf-8"), stub, {"SCRATCH": 4})
 
     # name: (phase, save to continue, options)
     table = {name: ("case", None, {"case": name}) for name in CASES}

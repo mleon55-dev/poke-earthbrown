@@ -29,6 +29,8 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / "roamer"))
@@ -332,6 +334,8 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     roms = [tuple(c.split("=", 1)) for c in args.control] + ([("fixed", args.fixed)] if args.fixed else [])
     stub = build_stub(args, work)
+    scratch.preflight("softboiled", [rom for _, rom in roms],
+                      (HERE / "softboiled_test.lua").read_text(encoding="utf-8"), stub)
     tables = {rom: symbols(args, rom) for _, rom in roms}
     for label, rom in roms:
         print(f"rom {label:<7} {sha1(REPO / f'{rom}.gba')}  {(REPO / f'{rom}.gba').stat().st_size}  {rom}.gba")

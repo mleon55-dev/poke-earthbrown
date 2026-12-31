@@ -57,6 +57,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 
@@ -663,6 +665,8 @@ def main():
     base = {"stub": list(roamer.build_stub(args, work)), "slotRolls": [sum(WEIGHTS[:i]) for i in range(12)],
             "rods": [item_id(rod) for rod in RODS]}
     builds = {name: snapshot(args, work, name, getattr(args, name)) for name in ("stock11", "earthbrown")}
+    scratch.preflight("encountermerge", [getattr(args, name) for name in builds],
+                      (HERE / "encounter_merge_test.lua").read_text(encoding="utf-8"), base["stub"])
 
     runs = [(build, job, maps, []) for build in builds for job, maps in JOBS.items()]
     runs.append(("earthbrown", "walks", [], walks))

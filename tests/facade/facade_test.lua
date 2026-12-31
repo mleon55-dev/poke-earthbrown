@@ -22,7 +22,7 @@
 --                            at damage calculation; absent if the move never ran
 --   hp|n|lost                player HP lost to the trainer's action
 
-local MAILBOX, STUB, PARTY = 0x0203FC00, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
+local MAILBOX, STUB, PARTY = 0x0203FD80, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
 local A, B, RIGHT, LEFT, UP, START = 1, 2, 16, 32, 64, 8
 local S = CFG.sym
 

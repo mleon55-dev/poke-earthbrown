@@ -33,7 +33,7 @@
 -- queued effect byte, damage multiplier, computed power, move type and the
 -- markers that let a move hit airborne (1) or underwater (4) targets.
 
-local MAILBOX, STUB, SCRATCH = 0x0203FC00, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
+local MAILBOX, STUB, SCRATCH = 0x0203FD80, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
 local A, B, RIGHT, LEFT, UP, DOWN, START = 1, 2, 16, 32, 64, 128, 8
 local S = CFG.sym
 

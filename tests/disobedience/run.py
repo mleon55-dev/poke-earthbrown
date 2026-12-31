@@ -30,6 +30,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, tool  # noqa: E402
@@ -364,6 +366,8 @@ def main():
     if not prefix:
         print("no pre-fix ROM: running stock and fixed EarthBrown only")
     stub = build_stub(args, work)
+    scratch.preflight("disobedience", roms.values(),
+                      (HERE / "disobedience_test.lua").read_text(encoding="utf-8"), stub, {"SCRATCH": 12})
     tables = {label: symbols(args, rom) for label, rom in roms.items()}
     # A leak case also needs its reference, run first.
     references = [LEAKS[s][0] for s in args.scenarios if s in LEAKS]

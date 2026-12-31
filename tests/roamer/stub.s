@@ -5,7 +5,7 @@
 @          +36 previous callback1, +40 result, +44 done flag.
         .syntax unified
         .thumb
-        .equ MAILBOX, 0x0203FC00
+        .equ MAILBOX, 0x0203FD80
         .equ GMAIN,   0x030030F0
 
         push {r4, r5, lr}

@@ -26,6 +26,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 
@@ -206,6 +208,8 @@ def main():
         started = time.time()
         try:
             if build not in syms:
+                scratch.preflight("starterresearch", [roms[build]],
+                                  (HERE / "starter_research_test.lua").read_text(encoding="utf-8"), stub, {"SCRATCH": 2})
                 syms[build] = symbols(args, roms[build])
             config = {"phase": phase, "opts": options, "sym": syms[build][0], "text": syms[build][1],
                       "const": const, "map": numbers, "grid": grids, "stub": stub}

@@ -28,7 +28,7 @@
 --   msg|turn|text
 --   menu|turn|status2 of 0|status2 of 2|hp0|hp1|hp2|hp3    after the turn
 
-local MAILBOX, STUB, PARTY = 0x0203FC00, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
+local MAILBOX, STUB, PARTY = 0x0203FD80, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local S = CFG.sym
 

@@ -22,6 +22,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 spec = importlib.util.spec_from_file_location("lighting_run", HERE.parent / "lighting" / "run.py")
@@ -125,6 +127,8 @@ def main():
         try:
             if build not in syms:
                 names = SYMBOLS + clock.SYMBOLS + (clock.CLOCK_SYMBOLS if build != "stock" else [])
+                scratch.preflight("eeveeevo", [args.earthbrown if build == "none" else roms[build]], source_text,
+                                  stub, {"SCRATCH": 4})
                 syms[build] = clock.symbols(args, roms[build], names)
             save = None
             if source:

@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 SYMBOLS = """CallCallbacks CB2_NewGame CB2_ContinueSavedGame CB2_Overworld BattleMainCB2 gMain
@@ -202,6 +204,7 @@ def main():
     work = Path(args.workdir)
     work.mkdir(parents=True, exist_ok=True)
     stub = build_stub(args, work)
+    scratch.preflight("roamer", args.roms, (HERE / "roamer_test.lua").read_text(encoding="utf-8"), stub)
     failed = 0
     for rom in args.roms:
         sym = symbols(args, rom)

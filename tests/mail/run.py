@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, read_log, tool  # noqa: E402
@@ -264,6 +266,10 @@ def main():
     work = Path(args.workdir)
     work.mkdir(parents=True, exist_ok=True)
     stub = build_stub(args, work)
+    # repair_import also boots stock FireRed 1.1, whichever ROMs were asked for.
+    stock = ["pokefirered_rev1"] if "repair_import" in args.scenarios else []
+    scratch.preflight("mail", dict.fromkeys(args.roms + stock),
+                      (HERE / "mail_test.lua").read_text(encoding="utf-8"), stub)
     failed = 0
     for rom in args.roms:
         sym = symbols(args, rom)

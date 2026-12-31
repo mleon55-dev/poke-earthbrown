@@ -8,7 +8,7 @@
 --
 -- The script records what the game produced. run.py judges it.
 
-local MAILBOX, STUB, SCRATCH = 0x0203FC00, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
+local MAILBOX, STUB, SCRATCH = 0x0203FD80, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
 local A, B, START, UP, DOWN = 1, 2, 8, 64, 128
 local S, M = CFG.sym, CFG.map
 

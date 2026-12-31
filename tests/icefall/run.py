@@ -25,6 +25,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, read_log, tool  # noqa: E402
@@ -149,6 +151,7 @@ def main():
     work = Path(args.workdir).resolve()
     work.mkdir(parents=True, exist_ok=True)
     stub = build_stub(args, work)
+    scratch.preflight("icefall", args.roms, (HERE / "icefall_test.lua").read_text(encoding="utf-8"), stub)
     failed = 0
     for rom in args.roms:
         for scenario in args.scenarios:

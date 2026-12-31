@@ -9,7 +9,7 @@
 -- The script runs the same inputs on every ROM, also when the screen is black,
 -- and only records what happened. run.py judges the log and the screenshots.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, UP, DOWN = 1, 2, 8, 64, 128
 local S = CFG.sym
 

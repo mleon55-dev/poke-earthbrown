@@ -6,7 +6,7 @@
 -- saves are driven with button input. Game functions are called only to build a
 -- starting state: the party, a warp, script variables and Bag contents.
 
-local MAILBOX, STUB, SCRATCH = 0x0203FC00, 0x0203FD00, 0x0203FCC0 -- unused top of EWRAM
+local MAILBOX, STUB, SCRATCH = 0x0203FD80, 0x0203FD00, 0x0203FCC0 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local DIRS = {
     {name = "up", key = UP, dx = 0, dy = -1},

@@ -43,6 +43,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 spec = importlib.util.spec_from_file_location("weatherai", HERE.parent / "weatherai" / "run.py")
 weatherai = importlib.util.module_from_spec(spec)
@@ -403,6 +405,8 @@ def main():
     for label, rom in roms.items():
         print(f"{label}: {rom}.gba SHA-1 {hashlib.sha1((REPO / f'{rom}.gba').read_bytes()).hexdigest()}")
     stub = weatherai.build_stub(args, work)
+    scratch.preflight("movehistoryai", roms.values(), (weatherai.HERE / "weather_ai_test.lua").read_text(),
+                      stub, {"PARTY": 6 * 16})
     tables = {label: weatherai.symbols(args, rom) for label, rom in roms.items()}
     totals = {label: [0, 0] for label in roms}  # passed, failed
     for session in args.sessions:

@@ -30,6 +30,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, tool  # noqa: E402
@@ -479,6 +481,8 @@ def main():
     for label, rom in roms.items():
         print(f"{label}: {rom}.gba SHA-1 {hashlib.sha1((REPO / f'{rom}.gba').read_bytes()).hexdigest()}")
     stub = build_stub(args, work)
+    scratch.preflight("weatherai", roms.values(),
+                      (HERE / "weather_ai_test.lua").read_text(encoding="utf-8"), stub, {"PARTY": 6 * 16})
     tables = {label: symbols(args, rom) for label, rom in roms.items()}
     totals = {label: [0, 0] for label in roms}  # passed, failed
     for session in args.sessions:

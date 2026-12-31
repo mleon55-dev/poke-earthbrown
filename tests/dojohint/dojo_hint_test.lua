@@ -3,7 +3,7 @@
 -- tests/fossilreward/fossil_reward_test.lua; run.py's docstring says which parts
 -- are button input and which are fixtures.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local DIRS = {
     {name = "up", key = UP, dx = 0, dy = -1},
@@ -399,7 +399,7 @@ end
 -- Dojo
 ---------------------------------------------------------------------------
 local DOJO, CARE = "SaffronCity_Dojo_Text_", "DayCare_Text_"
-local SCRATCH = 0x0203FB00
+local SCRATCH = 0x0203FE00
 local HINT = "StayAndTrainWithUs BreedingHint"
 local MINE = O.reward == "lee" and "SPECIES_HITMONLEE" or "SPECIES_HITMONCHAN"
 local OTHER = O.reward == "lee" and "SPECIES_HITMONCHAN" or "SPECIES_HITMONLEE"

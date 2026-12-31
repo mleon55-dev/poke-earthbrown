@@ -8,7 +8,7 @@
 -- and to read results. The encounter tables are also read straight from the ROM.
 
 -- Unused top of EWRAM. run.py checks that no symbol starts at or above STUB.
-local MAILBOX, STUB, RANGE_ENTRY, MARKERS = 0x0203FC00, 0x0203FD00, 0x0203FDF0, 0x0203FE00
+local MAILBOX, STUB, RANGE_ENTRY, MARKERS = 0x0203FD80, 0x0203FD00, 0x0203FDF0, 0x0203FE00
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local S, M, O = CFG.sym, CFG.map, CFG.opts
 

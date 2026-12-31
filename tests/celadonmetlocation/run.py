@@ -28,6 +28,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, read_log, tool  # noqa: E402
@@ -87,8 +89,6 @@ def snapshot(args, work, name, source):
         sys.exit(f"{elf} is missing symbols: {sorted(set(SYMBOLS) - set(sym))}")
     if sym["gMain"] != STUB_GMAIN:
         sys.exit(f"{elf}: gMain moved, so the call stub would not work")
-    if any(0x0203FC00 <= int(p[0], 16) < 0x02040000 for p in parsed):
-        sys.exit(f"{elf}: the test's scratch area is in use")
     return {"rom": rom, "sym": sym}
 
 
@@ -242,6 +242,8 @@ def main():
         builds.append(("prefix", Path(args.prefix).resolve(), "stock"))
     builds.append(("earthbrown", REPO / "pokeearthbrown", "fixed"))
     linked = {name: snapshot(args, work, name, source) for name, source, _ in builds}
+    scratch.preflight("celadonmetlocation", [source for _, source, _ in builds],
+                      (HERE / "met_location_test.lua").read_text(), config["stub"], {"SCRATCH": 8})
 
     maker = work / "make"
     made = run_job(args, work, linked["stock11"], maker, dict(config, phase="make"), None)

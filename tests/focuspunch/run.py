@@ -28,7 +28,6 @@ behavior on every build.
 """
 import argparse
 import hashlib
-import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +35,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, tool  # noqa: E402
@@ -52,10 +53,7 @@ gMultiUsePlayerCursor gTrainers gTrainerBattleOpponent_A SetActionsAndBattlersTu
 BtlController_EmitEndBounceEffect BattleScriptExecute BattleScript_FocusPunchSetUp Random ZeroPlayerPartyMons
 ScriptGiveMon SetMonMoveSlot FlagSet AddBagItem CheckBagHasItem StartTrainerBattle""".split()
 STUB_GMAIN = 0x030030F0  # gMain's address as written into stub.s
-# Scratch EWRAM the fixture writes. The addresses are read from the Lua script;
-# the sizes follow its mailbox layout and two-Pokemon trainer party.
-MAILBOX_SIZE, PARTY_SIZE = 0x30, 0x20
-EWRAM_END = 0x02040000
+PARTY_SIZE = 0x20  # the fixture's two-Pokemon trainer party
 
 # Each build and the name of its ROM. Retail 1.1 comes first: the others are
 # compared with it.
@@ -133,25 +131,10 @@ def build_stub(args, work):
     return binary.read_bytes()
 
 
-def check_scratch(args, elf, stub):
+def check_scratch(rom, stub):
     """Stop unless the fixture's EWRAM is clear of linked data and itself."""
-    script = (HERE / "focus_punch_test.lua").read_text()
-    declared = re.search(r"^local MAILBOX, STUB, PARTY = (\w+), (\w+), (\w+)$", script, re.M)
-    mailbox, code, party = (int(value, 16) for value in declared.groups())
-    if mailbox.to_bytes(4, "little") not in stub:
-        sys.exit(f"stub.s does not use the mailbox at {mailbox:#010x} that the script writes")
-    text = subprocess.run([tool(args, "objdump"), "-h", str(elf)], check=True, capture_output=True, text=True).stdout
-    # Columns: index, name, size, address. Every section loaded into EWRAM counts.
-    end = max(int(p[3], 16) + int(p[2], 16) for p in (line.split() for line in text.splitlines())
-              if len(p) > 3 and p[0].isdigit() and p[3].startswith("02"))
-    previous = "linked data"
-    for start, size, what in sorted([(mailbox, MAILBOX_SIZE, "mailbox"), (code, len(stub), "stub"),
-                                     (party, PARTY_SIZE, "trainer party")]):
-        if start < end:
-            sys.exit(f"{elf}: the {what} at {start:#010x} overlaps the {previous}, which ends at {end:#010x}")
-        previous, end = what, start + size
-    if end > EWRAM_END:
-        sys.exit(f"{elf}: the {previous} runs past the end of EWRAM")
+    scratch.preflight("focuspunch", [rom], (HERE / "focus_punch_test.lua").read_text(), stub,
+                      {"PARTY": PARTY_SIZE})
 
 
 def parse(log):
@@ -298,7 +281,7 @@ def run(args, work, label, rom, stub):
     if not Path(args.mgba).is_file():
         sys.exit(f"{args.mgba} is missing; copy a portable mGBA folder there or pass --mgba")
     table, sites = symbols(args, rom.with_suffix(".elf"))
-    check_scratch(args, rom.with_suffix(".elf"), stub)
+    check_scratch(rom, stub)
     folder = work / f"run-{label}"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()

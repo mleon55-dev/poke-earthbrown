@@ -82,6 +82,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 spec = importlib.util.spec_from_file_location("fossil_run", HERE.parent / "fossilreward" / "run.py")
@@ -474,6 +476,7 @@ def main():
             if source in broken:
                 raise RuntimeError(f"not run: it continues {source}, which failed")
             if build not in loaded:
+                scratch.preflight("tradeevo", [roms[build]], script_source(), stub, {"SCRATCH": 100})
                 loaded[build] = symbols(args, roms[build])
             syms, texts = loaded[build]
             fixture = FIXTURES.get(source)

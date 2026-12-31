@@ -22,7 +22,7 @@ local ITEM_RARE_CANDY, MOVE_TACKLE = 68, 33
 local FLAG_SYS_POKEMON_GET = 0x828
 local STARTMENU_BAG = 2
 local EVO_MODE_NORMAL = 0
-local SCRATCH = 0x0203FBE0 -- unused top of EWRAM, below the stub's mailbox
+local SCRATCH = 0x0203FE00 -- unused top of EWRAM
 
 local function hms(h, m, s) return h * 3600 + m * 60 + (s or 0) end
 local function clockName(seconds)

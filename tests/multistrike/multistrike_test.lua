@@ -14,7 +14,7 @@
 --   after|status0|status1|hp0|hp1           when the player's move has finished
 --   menu|status0|status1|hp1                each time the game asks the player to act
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, RIGHT, LEFT, UP, DOWN, START = 1, 2, 16, 32, 64, 128, 8
 local S = CFG.sym
 

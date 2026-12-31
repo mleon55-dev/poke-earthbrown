@@ -32,6 +32,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "roamer"))
 from run import autorun_entry, build_stub, tool  # noqa: E402
@@ -332,6 +334,8 @@ def main():
         started = time.time()
         try:
             if build not in syms:
+                scratch.preflight("eventtickets", [roms[build]],
+                                  (HERE / "event_tickets_test.lua").read_text(encoding="utf-8"), stub, {"SCRATCH": 4})
                 syms[build] = symbols(args, roms[build])
             config = {"phase": phase, "opts": options, "sym": syms[build], "const": const, "map": numbers,
                       "grid": grids, "pier": piers, "door": doors, "stub": stub}

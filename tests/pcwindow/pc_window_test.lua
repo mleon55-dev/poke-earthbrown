@@ -3,7 +3,7 @@
 -- Only setup (new game, party, warp) calls game functions. Every PC menu is
 -- driven with button presses, starting from the PC in Viridian's Pokemon Center.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local S = CFG.sym
 

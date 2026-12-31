@@ -16,7 +16,7 @@
 --   * a cable disconnect: the connection state and checksum error are written to
 --     gLink, and the game's own error handling takes over.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local DIRS = {
     {name = "up", key = UP, dx = 0, dy = -1},

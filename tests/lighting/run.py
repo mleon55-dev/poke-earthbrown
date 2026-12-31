@@ -25,6 +25,8 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 spec = importlib.util.spec_from_file_location("clock_run", HERE.parent / "clock" / "run.py")
@@ -106,6 +108,7 @@ def race_rom(args, work, earthbrown, base, symbols):
                    check=True)
     subprocess.run([roamer.tool(args, "objcopy"), "-O", "binary", "-j", ".text", str(obj), str(binary)], check=True)
     stall, sizes = binary.read_bytes(), function_sizes(args, earthbrown)
+    assert STALL_CONTROL.to_bytes(4, "little") in stall, "stall.s and STALL_CONTROL differ"
     data = bytearray(Path(f"{base}.gba").read_bytes())
 
     # An unused function of the palette code, close enough to Compose for a BL.
@@ -262,6 +265,8 @@ def main():
     roms = {"earthbrown": args.earthbrown, "none": clock.without_rtc(work, args.earthbrown)}
     syms, texts = clock.symbols(args, args.earthbrown, clock.SYMBOLS + clock.CLOCK_SYMBOLS + LIGHTING_SYMBOLS)
     stub, source, maps = list(roamer.build_stub(args, work)), script(), map_numbers()
+    scratch.preflight("lighting", [args.earthbrown], source, stub,
+                      extra=[("CONTROL", STALL_CONTROL, 8)])
     bedroom = clock.bedroom_grid()
     failed, checks, run = 0, 0, args.jobs or list(JOBS)
     race = {}

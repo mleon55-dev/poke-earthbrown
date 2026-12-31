@@ -9,7 +9,7 @@
 -- state: warps between places, a level 100 Mewtwo for the party, a Repel count,
 -- and Key Items added to or removed from the Bag.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local DIRS = {
     {name = "up", key = UP, dx = 0, dy = -1},

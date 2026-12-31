@@ -6,7 +6,7 @@
 -- A function of its own: the helpers and this test together have more locals
 -- than one Lua function may.
 local function tradeBackTest()
-local SCRATCH = 0x0203FB00
+local SCRATCH = 0x0203FE00
 local TEXT = "LavenderTown_PokemonCenter_1F_Text_"
 local PARTY_MENU_CANCEL = 7
 local STARTMENU_POKEMON = 1

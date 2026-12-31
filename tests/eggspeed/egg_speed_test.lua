@@ -3,7 +3,7 @@
 -- tests/dojohint/dojo_hint_test.lua; run.py's docstring says which parts are
 -- button input and which are fixtures.
 
-local MAILBOX, STUB, SCRATCH = 0x0203FC00, 0x0203FD00, 0x0203FB00 -- unused top of EWRAM
+local MAILBOX, STUB, SCRATCH = 0x0203FD80, 0x0203FD00, 0x0203FE00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local S, C, O = CFG.sym, CFG.const, CFG.opts
 

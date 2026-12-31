@@ -17,7 +17,7 @@
 --   turn|n|hp0|hp1|BLDCNT|BLDALPHA       each time the game asks for an action
 --   end|outcome                          back on the field
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, RIGHT, LEFT, UP, DOWN, START = 1, 2, 16, 32, 64, 128, 8
 local S = CFG.sym
 

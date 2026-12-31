@@ -27,6 +27,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+import scratch  # noqa: E402  (tests/scratch.py)
 REPO = HERE.parents[1]
 
 spec = importlib.util.spec_from_file_location("fossil_run", HERE.parent / "fossilreward" / "run.py")
@@ -145,6 +147,8 @@ def main():
     numbers, grids = fossil.map_data()
     syms, texts = symbols(args, args.earthbrown)
     stub = list(roamer.build_stub(args, work))
+    scratch.preflight("dojohint", [args.earthbrown],
+                      (HERE / "dojo_hint_test.lua").read_text(encoding="utf-8"), stub, {"SCRATCH": 4})
     table = jobs()
     failed, checks, run = 0, 0, args.jobs or list(table)
     for name in run:

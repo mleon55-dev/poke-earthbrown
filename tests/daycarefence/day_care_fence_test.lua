@@ -7,7 +7,7 @@
 -- the "trap" and "sweep" phases, to load the map with the player on a tile that
 -- no in-game warp lands on.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START = 1, 2, 8
 local DIRS = {
     {name = "up", key = 64, dx = 0, dy = -1},

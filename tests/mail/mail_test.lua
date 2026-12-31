@@ -3,7 +3,7 @@
 -- State is seeded by calling the game's own functions; the "battle" and "menus"
 -- scenarios then act through the ordinary battle and menu screens.
 
-local MAILBOX, STUB = 0x0203FC00, 0x0203FD00 -- unused top of EWRAM
+local MAILBOX, STUB = 0x0203FD80, 0x0203FD00 -- unused top of EWRAM
 local A, B, START, RIGHT, LEFT, UP, DOWN = 1, 2, 8, 16, 32, 64, 128
 local S = CFG.sym
 
