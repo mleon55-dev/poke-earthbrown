@@ -14,7 +14,11 @@ The planned Mt. Moon event adds a postgame Jirachi encounter, warning NPCs at bo
 
 The Roaming Roar, roaming IV, roamer status-width, and Mail corruption fixes have passed review with mGBA regression coverage. Physical cartridge, retail link play, and DS Pal Park verification remain on the [compatibility to-do list](docs/bug-fix-checklist.md#mail-and-roamer-compatibility-testing).
 
-Build the current EarthBrown target with `make earthbrown` after completing [INSTALL.md](INSTALL.md). The output is `pokeearthbrown.gba`. Run `python tests/mail/run.py` and `python tests/roamer/run.py` for the emulator regressions using the harness prerequisites.
+Run `python tests/mail/run.py` and `python tests/roamer/run.py` for the emulator regressions using the harness prerequisites.
+
+## Build EarthBrown
+
+Follow the [installation and compilation instructions](INSTALL.md) to set up the toolchain. Then run `make earthbrown` from the repository root. The generated ROM is `pokeearthbrown.gba` in that directory.
 
 ## Legendary event tickets
 
