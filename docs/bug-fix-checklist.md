@@ -1184,12 +1184,194 @@ Track fixes individually against English GBA FireRed 1.1. The EarthBrown target 
   Local archive, outside Git: `earthbrown-thunder-audio-evidence/`, beside the checkouts, with the ROM and ELF pairs, raw logs, the first replay, the harness as it was run and `SHA256SUMS`. The tightened replay is in `earthbrown-thunder-audio-replay-tightened/`.
 
   Still pending:
-  - [ ] A live mGBA run with the current verdict rules.
+  - [x] A live mGBA run with the current verdict rules: 56 of 56 clean on the EarthBrown ROM that also has the Help System port (job 5, under the Help System melody entry). Stock and pre-port were not rerun live.
   - [ ] Physical hardware.
   - [ ] Two-console cable and Wireless Adapter play with stock retail partners.
   - [ ] Pal Park.
-  - [ ] Audio check together with the Help System melody fix, once that is ported.
+  - [x] Audio check together with the Help System melody port: job 5 and the one-boot run, both under the Help System melody entry. No audio was listened to.
   - [ ] Other regression suites.
+
+- [x] **Help System melody** (reviewed) — Opening Help during the Poké Flute or Jigglypuff melody stops it, and the rest of the event's wait is silent. Ported from FireLeaf Definitive (`fec479b2414ab0fbafbc3241cb03618328631519`), whose regression has no later change on FireLeaf `main` (`e292a9818`).
+
+  **Cause.** Both melodies play on the SE2 sound player while their event counts down a fixed wait. Help stops SE1 and SE2 and freezes the event, and nothing restarts the melody. The menu sound `SE_SELECT` also plays on SE2, so it would replace a paused melody.
+
+  **Fix** (`EARTHBROWN` only, `src/help_system_util.c`, `src/help_system.c`, `include/help_system.h`). `RunHelpSystemCallback` notes whether SE2 is playing `mus_poke_flute` or `mus_jigglypuff` before stopping it, and calls `m4aMPlayContinue` on SE2 when Help closes. While a melody is held, `HelpSystem_PlaySelectSE` starts the menu sound on SE1 with `MPlayStart`; other builds keep `PlaySE(SE_SELECT)`. The one new EWRAM byte, `sMelodyPaused`, is set each time Help opens and never saved. No save layout, Pokémon data, battle rule, link packet or cartridge header field changes, and Help does not open during link play. The changed source lines match FireLeaf's apart from the macro name. `src/m4a.c` is untouched, so the Thunder fix (`2f445a8a5`) is kept: `m4aMPlayImmInit` is 104 bytes before and after.
+
+  **Builds** (base `e643a4a36`, fixed adds the three uncommitted source files). `compare_firered_rev1` reported `OK`. All three have game code `BPRE`, maker `01`, version 1, a valid header checksum, the same logo bytes and a 16,777,216 byte image. The Game Freak header stays at `0x100`; 17 of its pointers differ from stock on both EarthBrown builds.
+
+  | ROM | SHA-1 | ELF SHA-256 | Linked bytes | Linked EWRAM ends before |
+  | --- | --- | --- | ---: | --- |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` | `8ce0726659a60567fd1ccbfe37ab99b52329ff98afec89cc7df4efaacab8a9e6` | 15,403,808 | `0x0203FBB0` |
+  | Pre-port EarthBrown | `bc50f59063030e8a9f75f38b7a53ca23bba16089` | `0583684924a676fc87a9eb927099186be2780e76831da92f324fcc0e1622954a` | 15,403,920 | `0x0203FC08` |
+  | Fixed | `3764b2629f796a3ba44610eabf6362c66290562b` | `ef3c01fe265b47708c33d1c5c32e721766c16fab54367230732009428194d073` | 15,403,920 | `0x0203FC0C` |
+
+  The pre-port ROM has the same SHA-1 as the published fixed Thunder build.
+
+  **Regression** (`tests/helpmelody/run.py`, private copy of mGBA 0.11.0, a new game with no save for every run): 117 of 117 runs met their expectation, 39 scenarios on each ROM, with no unexpected failure. They cover Jigglypuff, the Poké Flute in the field and from the Bag, and the Snorlax wake-up, with Help opened at several points, twice, with menu navigation, for at least 900 frames or as the first-time welcome, plus an unrelated item fanfare and an ordinary script. Stock and pre-port expectations are passes when the fault appears, which it did in 27 runs on each (54 in all). They matched each other in every tabulated reading.
+
+  | Reading | Stock and pre-port | Fixed |
+  | --- | --- | --- |
+  | Melody clock at the end, Help opened before the melody ended | Stays where Help stopped it | Reaches the no-Help value: 386 Jigglypuff, 341 field and Bag flute, 275 Snorlax (276 in `snorlax-after`) |
+  | Clock while Help is open | Unchanged, or `-1` after a menu sound | Unchanged |
+  | Help frames in the three `long` runs | 926 | 926 |
+  | Menu sound in the `nav` runs, SE1 / SE2 | 0 / 60 frames | 60 / 0 frames |
+  | Menu sound in the `intro` runs, SE1 / SE2 | 0 / 10 frames | 10 / 0 frames |
+  | Item fanfare interrupted by Help | Cut short | Cut short |
+  | Event outcome and end frame | Same as without Help, within 2 frames | Same, within 2 frames |
+
+  Stock expects `-1` in the `nav` and `intro` runs because `SE_SELECT`, `mus_jigglypuff` and `mus_poke_flute` are all assigned to player 2 in `sound/song_table.inc`: retail's `PlaySE(SE_SELECT)` starts over the stopped melody and replaces its song header.
+
+  **Held notes.** A note sounding when Help opens is released and not started again. On fixed, at most 94 melody frames were lost (`flute_field-held`, `snorlax-held`), under the 100 frame limit for each Help entry. In the six `tail` and `held` runs, Help opens during the last note, so nothing more is heard after it closes, although the clock reaches its end.
+
+  **Fixtures.** Setup calls game functions to set two flags, build the party, add the flute to the Bag and warp. It writes the registered item and the lead Pokémon's sleep status directly, and starts the unrelated fanfare with `PlayFanfare`. Help, the flute and the NPCs are driven with button presses. The scratch ranges are `MAILBOX` `0x0203FD80`-`0x0203FDAF` and `STUB` `0x0203FD00`-`0x0203FD43`, checked by `tests/scratch.py` against each ROM's ELF. FireLeaf's mailbox (`0x0203FC00`) overlaps EarthBrown's linked EWRAM.
+
+  **Verdicts.** Beyond FireLeaf's checks, the port fails a log with a repeated or malformed line, requires the run without Help to sound, ties its melody clock to stock's (and Jigglypuff's to FireLeaf's published 386), and requires the menu sound back on SE2 when no melody is playing.
+
+  **Offline replay** (`replay.py`, no emulator): 117 of 117 archived logs passed with 27 reproductions on each control build, all 33 damaged-log controls were rejected for their intended reason (FireLeaf's 14 and 19 added), and the logs were unchanged. The replay also checks log and screenshot hashes against `manifest.json`.
+
+  These results are sound engine state read every frame: whether a channel owned by the player's tracks is on. No audio was recorded or listened to.
+
+  Archives, ignored by Git, in the main checkout under `build/earthbrown-regression-queue/archive/job1/`: `run-002` (pre-port ROM, ELF, map), `run-003` (stock and fixed), `run-004/work` (logs, screenshots, results, manifest). `run-001` is a build that failed before compiling because of a queue `PATH` error. Run from the repository root, holding the execution slot for the live suite:
+
+  ```powershell
+  python tests/helpmelody/run.py --workdir <new folder> --roms stock=<folder>/pokefirered_rev1 prefix=<folder>/pokeearthbrown fixed=<folder>/pokeearthbrown
+  python -B tests/helpmelody/replay.py --archive <that new folder>
+  ```
+
+  **Combined audio check** (run by the verification coordinator as job 5; passed). Its combined EarthBrown ROM and ELF are byte-identical to the fixed pair above, so the 117 runs and 33 controls apply to the same files. On those files:
+
+  - Thunder, Thunderbolt and music fade harness: 56 of 56 live cases clean. Its replay passed 56 of 56 and reported 1,100 damaged copies with 0 unexpected results, and `test_verdicts.py` passed 14 of 14.
+  - Help subset: 18 scenarios on stock and fixed, 36 runs, with 10 expected reproductions on stock and 0 unexpected failures.
+
+  Archives, under `build/earthbrown-regression-queue/archive/job5/`: `run-002-thunder` and `run-003-help`. No audio was listened to.
+
+  **Port review and one-boot run** (2027-01-02, worktree `earthbrown-audio-port-review`, branch `review/earthbrown-audio-ports`, base `e643a4a36`).
+
+  - The Help port was not on `origin/main`. The unmerged port from `port/help-system-melody` was reviewed and copied here rather than written again. Its 54 changed source lines match FireLeaf `fec479b24` apart from the macro name, and its source patch has the SHA-256 that job 5 archived (`cd7b9a709543011923badef2ab2eb082d4e47724d16dbab4a4bc574676ed85eb`).
+  - `se_select` is assigned to SE2 and the three Help sounds to SE1, all at priority 5. So while a melody is held, `MPlayStart` on SE1 can replace the Help open sound, and `m4aMPlayContinue` finds SE2 untouched. The only exit from Help that restores the game (state 8) is where SE2 resumes. All eight `SE_SELECT` calls go through `HelpSystem_PlaySelectSE`, which other builds expand to `PlaySE(SE_SELECT)`.
+  - A build from this worktree reproduced job 1's fixed ROM (SHA-1 `3764b2629f796a3ba44610eabf6362c66290562b`) and ELF byte for byte, and `compare_firered_rev1` reported `OK`.
+
+  Replayed offline from archived logs, no emulator:
+
+  | Evidence | Result |
+  | --- | --- |
+  | Original Thunder matrix (`2f445a8a5`), 168 logs | 56 of 56 on stock, pre-port and fixed, none unreached; output identical to the archived footer replay |
+  | Job 5 Thunder run on the combined ROM, 56 logs | 56 of 56 clean, none unreached |
+  | Job 1 Help matrix, 117 logs | Passed, 33 of 33 damaged-log controls caught |
+  | `tests/thunderaudio/test_verdicts.py` | 14 of 14 |
+
+  **One boot per ROM** (`tests/audiochain/chain.py`, new). One new game with no reset: the Help welcome, then Jigglypuff, the field Poké Flute, a Thunder battle, Jigglypuff, a Thunderbolt battle, the field Poké Flute, and a final stop of all sound players. Help is opened once, 60 frames into each of the four melodies. Both battles have effects on and hold the first track clear of the first move (Thunder on SE1, Thunderbolt on SE2).
+
+  | ROM | SHA-1 | Melodies after Help | Stuck notes after Thunder, then Thunderbolt | Final PCM peak |
+  | --- | --- | --- | --- | ---: |
+  | Stock FireRed 1.1 | `dd5945db9b930750cb39d00c84da8571feebf417` | Lost, all four | 1, then 2 | 88 |
+  | Before either fix | `68628652f720e06d7d72c2eaf83ee84122c849db` | Lost, all four | 1, then 2 | 88 |
+  | Thunder fix only (`origin/main`) | `bc50f59063030e8a9f75f38b7a53ca23bba16089` | Lost, all four | None | 0 |
+  | Both fixes | `3764b2629f796a3ba44610eabf6362c66290562b` | All four finished (clock 386 or 341) | None | 0 |
+
+  All four ROMs met their expectation. Each log was rejected when judged as a build that should behave differently, and all 25 damaged copies of each log were rejected. After each battle the player could walk, map music advanced and a new sound effect started and ended; stock passes those checks too, so the stuck-note reading is what separates the builds.
+
+  The first run (`run-002-chain`) failed on the two unfixed ROMs at the last melody. The probe counted the stuck Thunderbolt note as melody, because the channel still pointed at an SE2 track that no longer held it. That note sounded through all 86 Help frames with the melody clock frozen. The probe now counts only channels an SE2 track holds, and all four ROMs were rerun (`run-003-chain`).
+
+  Not exercised in one boot: the Bag flute, the Snorlax wake-up, menu navigation or a second opening during a melody, Help during a battle, other hold points, fade-in and effects off. Jobs 1 and 5 and the Thunder matrix cover all of these except Help during a battle.
+
+  Archives, under `build/earthbrown-regression-queue/archive/audioreview/`: `run-001-build`, `run-002-chain` (failed probe), `run-003-chain`. To repeat, holding the execution slot:
+
+  ```powershell
+  python -B tests/audiochain/chain.py --workdir <new folder> --roms stock=<folder>/pokefirered_rev1 prefix=<pre-Thunder folder>/pokeearthbrown thunder=<main folder>/pokeearthbrown combined=pokeearthbrown
+  ```
+
+  **Replay hardening** (reviewed, 2027-01-02, offline: no build, no stub assembly, no mGBA, no queue job). Three gaps let a wrong replay pass. Only `chain.py`, its new controls and this entry changed.
+
+  - **Log order.** `setup|started|1` must appear once, as the first record, and `all|done|1` once, as the last. The seven steps between them must each be one block, in the harness's order, so a record moved into a later step fails. Logged errors, unknown record kinds and wrong field counts fail. A sighting of a stuck note during setup now fails too; the archived logs have none.
+  - **Sound player.** The Thunder hold and its injected track clear must be on SE1, and Thunderbolt's on SE2. The first-use, track clear, resume order, lock and VBlank checks are unchanged.
+  - **Archive identity.** `--rejudge` checks the folder's `manifest.json`, without rewriting it, against the ROM and ELF given for each selected build and against that build's log and 20 screenshots. A missing, changed, unrecorded or unlisted file fails, naming the file or record, and that build is not judged. This also separates stock from pre-port, which behave alike. The manifest's harness source hashes are not checked: they record the code that made the run, and `chain.py` has changed since. `chain_test.lua` has not.
+
+  To replay the archived run and run the controls, from the worktree root, with the binaries the run's `plan.json` names (`--out` must be new or empty):
+
+  ```powershell
+  $a = "..\poke-earthbrown-master\build\earthbrown-regression-queue\archive\audioreview"
+  ```
+
+  ```powershell
+  python -B tests/audiochain/chain.py --workdir $a\run-003-chain\work --rejudge --roms stock=$a\run-001-build\roms\pokefirered_rev1 prefix=build/thunderaudio-roms/prefix/pokeearthbrown thunder=build/thunderaudio-roms/fixed/pokeearthbrown combined=pokeearthbrown
+  ```
+
+  ```powershell
+  python -B tests/audiochain/test_verdicts.py --workdir $a\run-003-chain\work --out build\audiochain-controls --roms stock=$a\run-001-build\roms\pokefirered_rev1 prefix=build/thunderaudio-roms/prefix/pokeearthbrown thunder=build/thunderaudio-roms/fixed/pokeearthbrown combined=pokeearthbrown
+  ```
+
+  `combined=pokeearthbrown` is the worktree's own build output. After a rebuild that changes it, the archive check will refuse it; the byte-identical pair is `$a\run-001-build\roms\pokeearthbrown`.
+
+  | Check | Result |
+  | --- | --- |
+  | Genuine replay of `run-003-chain` | 4 boots, 0 unexpected results, exit 0. Each build matched its gba, ELF and 21 recorded files. The readings match the table above |
+  | Cross-build judgments | As before: stock and pre-port logs pass as each other, every other mismatch is rejected |
+  | Existing damaged copies | 100 of 100 rejected (25 per log) |
+  | `test_verdicts.py` against the earlier `chain.py` | 75 of 75 controls not as required: 63 exited 0, 12 were rejected for another reason |
+  | `test_verdicts.py` against the hardened `chain.py` | 75 of 75 rejected (exit 1) for the intended reason; the unchanged copy passes |
+  | The earlier review's 20 accepted logs and its swapped-log folder | All 20 rejected; the swapped-log replay exits 1 |
+  | `tests/thunderaudio/test_verdicts.py` | 14 of 14 |
+  | Archived evidence and binaries | 7,787 SHA-256 hashes identical before and after |
+
+  The 75 controls are, for each of the four builds: late start, early finish, trailing record, repeated start, unknown record, interleaved step, and the wrong player on each move with the injected record changed too; a missing and a changed ROM and ELF; and a missing or changed log or screenshot, an added screenshot and a screenshot dropped from both the folder and the manifest. Three more cover swapped stock and pre-port logs, swapped ROM arguments and a missing manifest. All run the real `--rejudge` command on scratch copies. The eight log-order, record and player controls also record the damaged log's hash in the scratch manifest, so the verdict rule, not the hash, has to reject it.
+
+  Representative diagnostics:
+
+  ```text
+  stock: FAIL: first record is 'jigglypuff1|help|1|86|60|60|60|0|0|released', wanted 'setup|started|1'
+  thunder: FAIL: last record is 'final|pcm|0', wanted 'all|done|1'
+  stock: FAIL: steps are not contiguous blocks in the declared order: ['jigglypuff1', 'flute1', 'thunder', 'jigglypuff2', 'thunderbolt', 'flute2', 'final', 'thunder'], wanted [...]
+  combined: FAIL: thunder: held record is on SE2, wanted SE1; thunder: injected track-clear record is on SE2, wanted SE1
+  stock: FAIL: archive: stock/run.log: sha256 f98cff47849e96b2 does not match the manifest's files entry 6ced0a97e4ac974c
+  prefix: FAIL: archive: <roms>\pokeearthbrown.elf: file is missing (recorded as roms.prefix.elf_sha256)
+  stock: FAIL: archive: manifest has no record of stock/thunder-menu1.png
+  ```
+
+  The archive check compares files with the manifest stored beside them. It finds damage, loss and mix-ups, not a manifest rewritten to match altered files. The live path of `chain.py` was not run after this change.
+
+  These results are sound-engine state read from memory. No audio was recorded or listened to. This follow-up's scratch output is in the worktree under `build/audio-chain-hardening-9818c68e/`, ignored by Git.
+
+  **Start and finish markers** (reviewed, 2027-01-02, offline: no build, no stub assembly, no mGBA, no queue job). The validator accepted an extra `thunder|started|1` or `thunder|done|1` while the genuine first and last records were still there. A `started` record is now allowed only in `setup`, and a `done` record only in `all`. The other log-order, sound-player and archive checks are unchanged. Only `chain.py`, `test_verdicts.py` and this entry changed.
+
+  `test_verdicts.py` has two new controls per build, `extra-start` and `extra-finish`. Each adds one marker inside the Thunder block, keeps the genuine boundary markers and updates only the scratch manifest's log hash. That makes 83 controls: the 75 above and these 8.
+
+  Run from the worktree root, with `$a` as above (`--out` must be new or empty):
+
+  ```powershell
+  python -B tests/audiochain/chain.py --workdir $a\run-003-chain\work --rejudge --roms stock=$a\run-001-build\roms\pokefirered_rev1 prefix=build/thunderaudio-roms/prefix/pokeearthbrown thunder=build/thunderaudio-roms/fixed/pokeearthbrown combined=pokeearthbrown
+  ```
+
+  ```powershell
+  python -B tests/audiochain/test_verdicts.py --workdir $a\run-003-chain\work --out build\audio-chain-markers-1798884304\controls-after --roms stock=$a\run-001-build\roms\pokefirered_rev1 prefix=build/thunderaudio-roms/prefix/pokeearthbrown thunder=build/thunderaudio-roms/fixed/pokeearthbrown combined=pokeearthbrown
+  ```
+
+  | Check | Result |
+  | --- | --- |
+  | The 8 new controls against the earlier `chain.py` | All 8 accepted (exit 0); the other 75 controls behaved as required |
+  | All controls against the new `chain.py` | 83 of 83 rejected (exit 1) with the intended diagnostic and no traceback; the unchanged copy passes |
+  | Genuine replay of `run-003-chain` | 4 boots PASS, 0 unexpected results, exit 0. Each build matched its gba, ELF and 21 recorded files |
+  | Against the run's original `step-chain.log` | All 54 verdict, reading, cross-build and damaged-copy lines identical (live-only preflight and replay-only archive lines left out) |
+  | Cross-build judgments | 16 as expected: stock and pre-port logs pass as each other, every other mismatch is rejected |
+  | Built-in damaged copies | 100 of 100 rejected (25 per log) |
+  | SHA-256 of the regression queue archive, the Thunder ROM folders and the combined pair | 79,371 hashes identical before and after |
+
+  Sample diagnostics:
+
+  ```text
+  stock: FAIL: misplaced started marker in step thunder: 'thunder|started|1', only step setup may record it
+  combined: FAIL: misplaced done marker in step thunder: 'thunder|done|1', only step all may record it
+  ```
+
+  The worktree's combined ROM and ELF still hash the same as the archived pair. Output is in `build/audio-chain-markers-1798884304/`, ignored by Git. The live path of `chain.py` was not run.
+
+  Still pending:
+  - [x] Codex review.
+  - [ ] Physical hardware.
+  - [ ] Game Link Cable play with stock retail partners.
+  - [ ] Wireless Adapter play with stock retail partners.
+  - [ ] Linked play on two consoles.
+  - [ ] Pal Park.
 
 ## Preserved glitches
 
